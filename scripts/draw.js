@@ -73,20 +73,45 @@ export function smoothPath(pts, samples = 12) {
   return out;
 }
 
-/** Hit area for lines: a point counts if it is within `tolerance` of any segment. */
+/**
+ * Hit area for lines: a point counts if it is within the tolerance of any segment,
+ * or inside one of the extra rotated boxes (e.g. the route caption).
+ * The tolerance never drops below `minScreenPx` screen pixels, so thin lines stay clickable when zoomed out.
+ */
 export class PolylineHitArea {
-  constructor(points, tolerance) {
+  constructor(points, tolerance, { minScreenPx = 10 } = {}) {
     this.points = points;
-    this.tolerance = tolerance;
+    this.baseTolerance = tolerance;
+    this.minScreenPx = minScreenPx;
+    /** @type {{x: number, y: number, angle: number, left: number, right: number, top: number, bottom: number}[]} */
+    this.boxes = [];
+  }
+
+  get tolerance() {
+    const scale = globalThis.canvas?.stage?.scale?.x || 1;
+    return Math.max(this.baseTolerance, this.minScreenPx / scale);
+  }
+
+  /** Add a rotated box around (x, y), given as extents in the box's own frame. */
+  addBox(box) {
+    this.boxes.push(box);
+    return this;
   }
 
   contains(x, y) {
+    for ( const b of this.boxes ) {
+      const cos = Math.cos(-b.angle), sin = Math.sin(-b.angle);
+      const dx = x - b.x, dy = y - b.y;
+      const lx = (dx * cos) - (dy * sin), ly = (dx * sin) + (dy * cos);
+      if ( (lx >= b.left) && (lx <= b.right) && (ly >= b.top) && (ly <= b.bottom) ) return true;
+    }
+    const tol = this.tolerance;
     const p = this.points;
     for ( let i = 2; i < p.length; i += 2 ) {
       const x0 = p[i - 2], y0 = p[i - 1], dx = p[i] - x0, dy = p[i + 1] - y0;
       const len2 = (dx * dx) + (dy * dy);
       const f = len2 ? Math.max(0, Math.min(1, (((x - x0) * dx) + ((y - y0) * dy)) / len2)) : 0;
-      if ( Math.hypot(x - (x0 + (f * dx)), y - (y0 + (f * dy))) <= this.tolerance ) return true;
+      if ( Math.hypot(x - (x0 + (f * dx)), y - (y0 + (f * dy))) <= tol ) return true;
     }
     return false;
   }

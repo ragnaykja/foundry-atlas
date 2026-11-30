@@ -293,6 +293,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     g.lineStyle(Math.max(1, w * 0.4), 0xFFFFFF, 0.9).beginFill(color, 1);
     g.drawCircle(pts[0], pts[1], w * 1.1).drawCircle(pts.at(-2), pts.at(-1), w * 1.1).endFill();
 
+    const hitArea = new PolylineHitArea(pts, Math.max(w * 2, 12));
+
     // Caption along the middle of the route
     let caption = rumor ? `${name} ?` : (name ?? "");
     if ( !rumor && (m.showTravel !== false) ) {
@@ -314,8 +316,10 @@ export class AtlasMarkerLayer extends BaseLayer {
       label.rotation = angle;
       const off = w + 4;
       label.position.set(mid.x + (Math.sin(angle) * off), mid.y - (Math.cos(angle) * off));
+      // The caption is clickable too (anchor 0.5 / 1: centered horizontally, above its position)
+      hitArea.addBox({ x: label.x, y: label.y, angle, left: -label.width / 2, right: label.width / 2, top: -label.height, bottom: 0 });
     }
-    c.hitArea = new PolylineHitArea(pts, Math.max(w * 2, 12));
+    c.hitArea = hitArea;
     return c;
   }
 
