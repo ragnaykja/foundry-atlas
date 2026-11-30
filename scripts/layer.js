@@ -53,6 +53,22 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   #tooltip = null;
 
+  /** "active|tool" the click handling was last set up for. */
+  #interactionKey = null;
+
+  /**
+   * Re-apply click handling whenever the tool or the active layer changes.
+   * Checked every frame because Foundry doesn't reliably re-render the scene controls
+   * (and fire its hooks) on every tool switch.
+   */
+  #watchTool = () => {
+    const key = `${this.active}|${this.currentTool}`;
+    if ( key === this.#interactionKey ) return;
+    if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
+    this.applyInteractivity();
+    this.updateVisibility();
+  };
+
   get currentTool() {
     return ui.controls?.tool?.name ?? ui.controls?.activeTool;
   }
@@ -78,10 +94,13 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.fx = this.addChild(new PIXI.Container());
     this.preview = this.addChild(new PIXI.Graphics());
     this.interactiveChildren = true;
+    this.#interactionKey = null;
+    canvas.app.ticker.add(this.#watchTool);
     await this.refreshMarkers();
   }
 
   async _tearDown(options) {
+    canvas.app?.ticker.remove(this.#watchTool);
     this.cancelDrawing();
     this.#endDrag();
     this.#hideTooltip();
@@ -384,6 +403,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   applyInteractivity() {
     if ( !this.pins ) return;
     const tool = this.currentTool;
+    this.#interactionKey = `${this.active}|${tool}`;
     const creating = this.active && CREATE_TOOLS.includes(tool);
     const polyline = this.active && (tool in POLY_TOOLS);
     for ( const pin of this.pins.children ) {
