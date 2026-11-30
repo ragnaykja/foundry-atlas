@@ -42,6 +42,16 @@ ln -s /pfad/zu/foundry-atlas "$HOME/Library/Application Support/FoundryVTT/Data/
 
 Danach im Spiel unter *Module verwalten* aktivieren.
 
+## Release erstellen
+
+```bash
+tools/release.sh patch            # 0.1.0 → 0.1.1
+tools/release.sh minor -n "Neu: …" # 0.1.0 → 0.2.0 mit eigenen Release-Notes
+tools/release.sh 1.0.0 --dry-run  # nur prüfen, nichts veröffentlichen
+```
+
+Das Skript prüft zuerst, dass der Arbeitsstand sauber ist und dass nur die GitHub-noreply-Adresse in Commits und Dateien vorkommt. Dann setzt es Version und Download-Link, taggt, pusht, baut `module.zip` und legt das GitHub-Release an. Ohne `-n` werden die Commit-Titel seit dem letzten Release als Notes genutzt.
+
 ## Technik
 
 - Gespeichert wird in `scene.flags.atlas-markers.markers` (Objekt nach ID). Änderungen synchronisieren über `updateScene`.
