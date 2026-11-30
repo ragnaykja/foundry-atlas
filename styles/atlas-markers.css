@@ -1,22 +1,30 @@
-/* Hover tooltip on the canvas */
+/* Hover card on the canvas */
 #atlas-markers-tooltip {
   position: fixed;
   z-index: 10000;
   display: none;
   flex-direction: column;
-  gap: 2px;
-  max-width: 280px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(15, 15, 20, 0.92);
-  color: #f0f0f0;
+  width: 280px;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 175, 92, 0.45);
+  background: rgba(22, 19, 15, 0.95);
+  color: #f1e9d8;
   pointer-events: none;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
 }
 #atlas-markers-tooltip.active { display: flex; }
-#atlas-markers-tooltip strong { font-size: 14px; }
-#atlas-markers-tooltip small { font-size: 11px; opacity: 0.7; }
+#atlas-markers-tooltip .atlas-card-image { width: 100%; max-height: 140px; object-fit: cover; border: none; display: block; }
+#atlas-markers-tooltip .atlas-card-body { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 10px; }
+#atlas-markers-tooltip .atlas-card-meta { font-size: 11px; color: #d6af5c; letter-spacing: 0.04em; }
+#atlas-markers-tooltip .atlas-card-meta .atlas-state-badge { margin-left: 4px; }
+#atlas-markers-tooltip .atlas-card-name { font-size: 17px; line-height: 1.2; font-family: "Modesto Condensed", "Palatino Linotype", serif; }
+#atlas-markers-tooltip .atlas-card-name.rumor { font-style: italic; }
+#atlas-markers-tooltip .atlas-card-text { margin: 0; font-size: 12px; line-height: 1.35; opacity: 0.9; }
+#atlas-markers-tooltip .atlas-card-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; opacity: 0.9; }
+#atlas-markers-tooltip .atlas-card-facts i { color: #d6af5c; margin-right: 3px; }
+#atlas-markers-tooltip .atlas-fact-quest, #atlas-markers-tooltip .atlas-fact-quest i { color: #e0a82e; }
+#atlas-markers-tooltip .atlas-card-hint { font-size: 10px; opacity: 0.55; }
 
 /* Config dialog */
 .atlas-markers-config .atlas-markers-form { display: flex; flex-direction: column; gap: 6px; }
@@ -191,3 +199,138 @@
 .atlas-chat-reveal { display: flex; align-items: center; gap: 6px; }
 .atlas-chat-reveal i { color: #d6af5c; }
 .atlas-chat-reveal.clickable { cursor: pointer; }
+
+/* Config dialog: tabs */
+.atlas-markers-config .atlas-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.35);
+}
+.atlas-markers-config .atlas-tab-button {
+  flex: 1;
+  margin: 0;
+  padding: 4px 6px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+.atlas-markers-config .atlas-tab-button.active { opacity: 1; border-bottom-color: #d6af5c; }
+.atlas-markers-config .atlas-tab { display: none; flex-direction: column; gap: 6px; }
+.atlas-markers-config .atlas-tab.active { display: flex; }
+.atlas-markers-config .atlas-image-preview {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+/* Config dialog: glyph picker */
+.atlas-glyph-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.atlas-glyph-grid .atlas-glyph {
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  border-radius: 6px;
+}
+.atlas-glyph-grid .atlas-glyph.active { background: rgba(214, 175, 92, 0.35); border-color: #d6af5c; }
+
+/* Config dialog: actors + quests */
+.atlas-actor-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 1px dashed rgba(127, 127, 127, 0.5);
+  border-radius: 6px;
+}
+.atlas-actor-list.drag-over { border-color: #d6af5c; background: rgba(214, 175, 92, 0.1); }
+.atlas-actor-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  border-radius: 14px;
+  background: rgba(127, 127, 127, 0.15);
+}
+.atlas-actor-list img { width: 24px; height: 24px; border-radius: 50%; border: none; object-fit: cover; }
+.atlas-quest-list { display: flex; flex-direction: column; gap: 4px; }
+.atlas-quest-row { display: flex; align-items: center; gap: 6px; }
+.atlas-quest-row select { flex: 0 0 100px; }
+.atlas-quest-row input[type="text"] { flex: 1; }
+.atlas-quest-secret { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.atlas-remove { flex: 0 0 auto; opacity: 0.6; }
+.atlas-remove:hover { opacity: 1; }
+.atlas-add-quest { margin-top: 4px; }
+
+/* Info popup: image, people, quests */
+.atlas-markers-info .atlas-info-image {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  object-fit: cover;
+  border: none;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.atlas-markers-info h4 { margin: 10px 0 4px; font-size: 13px; border-bottom: 1px solid rgba(127, 127, 127, 0.3); }
+.atlas-info-actors { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.atlas-info-actors li { display: flex; flex-direction: column; align-items: center; width: 64px; font-size: 11px; text-align: center; }
+.atlas-info-actors li.clickable { cursor: pointer; }
+.atlas-info-actors img { width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(214, 175, 92, 0.6); object-fit: cover; }
+.atlas-info-quests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.atlas-info-quests li { display: flex; align-items: center; gap: 6px; }
+.atlas-quest-open i:first-child { color: #e0a82e; }
+.atlas-quest-done { opacity: 0.7; }
+.atlas-quest-done span { text-decoration: line-through; }
+.atlas-quest-done i:first-child { color: #3fae6a; }
+.atlas-quest-failed { opacity: 0.6; }
+.atlas-quest-failed i:first-child { color: #b33a3a; }
+.atlas-quest-lock { font-size: 10px; opacity: 0.6; }
+
+/* Legend */
+.atlas-markers-list .atlas-legend h4 { margin: 0 0 4px; font-size: 13px; }
+.atlas-markers-list .atlas-legend-items { display: flex; flex-wrap: wrap; gap: 4px; }
+.atlas-markers-list .atlas-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 12px;
+  background: rgba(127, 127, 127, 0.15);
+  font-size: 12px;
+}
+.atlas-markers-list .atlas-legend-item small { opacity: 0.6; }
+.atlas-markers-list .atlas-legend-item.off { opacity: 0.4; text-decoration: line-through; }
+.atlas-markers-list .atlas-legend-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+}
+.atlas-markers-list .atlas-list-name small { opacity: 0.55; font-size: 11px; margin-left: auto; }
+.atlas-markers-list .atlas-list-row.off { opacity: 0.45; }

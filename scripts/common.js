@@ -33,6 +33,16 @@ export function colorToInt(color, fallback = 0xFFFFFF) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Plain-text excerpt of a description (strips @UUID syntax and HTML). */
+export function excerpt(text, max = 160) {
+  const plain = String(text ?? "")
+    .replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_, label) => label ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+}
+
 /** Centroid of a flat [x0,y0,x1,y1,...] polygon; falls back to the bounding-box center. */
 export function polygonCenter(points) {
   let a = 0, cx = 0, cy = 0;
@@ -48,6 +58,67 @@ export function polygonCenter(points) {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
+/** Length of an open polyline. */
+export function polylineLength(points) {
+  let len = 0;
+  for ( let i = 2; i < points.length; i += 2 ) len += Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
+  return len;
+}
+
+/** Point and direction at distance `d` along an open polyline. */
+export function pointAlong(points, d) {
+  for ( let i = 2; i < points.length; i += 2 ) {
+    const x0 = points[i - 2], y0 = points[i - 1], x1 = points[i], y1 = points[i + 1];
+    const seg = Math.hypot(x1 - x0, y1 - y0);
+    if ( (d <= seg) || (i === points.length - 2) ) {
+      const f = seg ? Math.min(1, Math.max(0, d / seg)) : 0;
+      return { x: x0 + ((x1 - x0) * f), y: y0 + ((y1 - y0) * f), angle: Math.atan2(y1 - y0, x1 - x0) };
+    }
+    d -= seg;
+  }
+  return { x: points[0] ?? 0, y: points[1] ?? 0, angle: 0 };
+}
+
+/* -------------------------------------------- */
+/*  Marker vocabulary                           */
+/* -------------------------------------------- */
+
+export const TYPES = ["pin", "area", "label", "route"];
+export const TYPE_ICONS = { pin: "fa-location-dot", area: "fa-draw-polygon", label: "fa-font", route: "fa-route" };
+
+/** Detail tiers: 1 is always shown, higher tiers appear when zooming in. */
+export const TIERS = [1, 2, 3, 4];
+export const DEFAULT_TIER = { pin: 3, area: 1, label: 1, route: 2 };
+
+export const SHAPES = ["circle", "pin", "shield", "diamond", "square", "none"];
+export const AREA_STYLES = ["solid", "territory", "hatched", "dashed"];
+export const LINE_STYLES = ["solid", "dashed", "dotted"];
+export const LABEL_STYLES = ["plain", "banner"];
+
+export const BADGES = {
+  quest: { glyph: "fa-solid fa-exclamation", color: 0xE0A82E },
+  danger: { glyph: "fa-solid fa-skull", color: 0xB33A3A },
+  shop: { glyph: "fa-solid fa-coins", color: 0xC9892B },
+  info: { glyph: "fa-solid fa-info", color: 0x3D7FC1 },
+  star: { glyph: "fa-solid fa-star", color: 0x8E5BC7 }
+};
+
+/** Curated Font Awesome icons for map places (all exist in Font Awesome 6). */
+export const GLYPHS = [
+  "fa-solid fa-chess-rook", "fa-solid fa-crown", "fa-solid fa-city", "fa-solid fa-house-chimney",
+  "fa-solid fa-tower-observation", "fa-solid fa-dungeon", "fa-solid fa-archway", "fa-solid fa-place-of-worship",
+  "fa-solid fa-landmark", "fa-solid fa-monument", "fa-solid fa-anchor", "fa-solid fa-ship",
+  "fa-solid fa-beer-mug-empty", "fa-solid fa-shop", "fa-solid fa-hammer", "fa-solid fa-coins",
+  "fa-solid fa-wheat-awn", "fa-solid fa-campground", "fa-solid fa-tents", "fa-solid fa-fire",
+  "fa-solid fa-mountain", "fa-solid fa-mountain-sun", "fa-solid fa-volcano", "fa-solid fa-tree",
+  "fa-solid fa-water", "fa-solid fa-bridge", "fa-solid fa-signs-post", "fa-solid fa-door-open",
+  "fa-solid fa-gem", "fa-solid fa-hat-wizard", "fa-solid fa-book", "fa-solid fa-scroll",
+  "fa-solid fa-dragon", "fa-solid fa-skull", "fa-solid fa-ghost", "fa-solid fa-paw",
+  "fa-solid fa-shield-halved", "fa-solid fa-khanda", "fa-solid fa-flag", "fa-solid fa-star",
+  "fa-solid fa-compass", "fa-solid fa-circle-question", "fa-solid fa-location-dot", "fa-solid fa-feather"
+];
+export const DEFAULT_GLYPH = "fa-solid fa-chess-rook";
+
 /* -------------------------------------------- */
 /*  Discovery states                            */
 /* -------------------------------------------- */
@@ -62,8 +133,9 @@ export const STATE_ICONS = {
   visited: "fa-flag-checkered"
 };
 
-/** Current state; markers from v0.1 only had a `hidden` boolean. */
+/** Current state; markers from v0.1 only had a `hidden` boolean. Player notes are always known. */
 export function stateOf(marker) {
+  if ( marker.owner ) return "known";
   if ( STATES.includes(marker.state) ) return marker.state;
   return marker.hidden ? "unknown" : "known";
 }
@@ -90,6 +162,10 @@ export const isFuzzy = marker => isRumor(marker) && (marker.type === "pin") && (
 /** The point players associate with this marker (pan target etc.). */
 export function anchorOf(marker, { forPlayers = !game.user.isGM } = {}) {
   if ( forPlayers && isFuzzy(marker) ) return { x: marker.rumorX, y: marker.rumorY };
+  if ( ["route", "label"].includes(marker.type) && (marker.points?.length >= 4) ) {
+    const p = pointAlong(marker.points, polylineLength(marker.points) / 2);
+    return { x: p.x, y: p.y };
+  }
   return { x: marker.x, y: marker.y };
 }
 
@@ -109,17 +185,41 @@ export function ensureRumorOffset(marker) {
   return marker;
 }
 
+/** Quests players may see: GM sees all, players only non-secret ones of non-rumor markers. */
+export function visibleQuests(marker) {
+  const quests = Array.isArray(marker.quests) ? marker.quests : [];
+  if ( game.user.isGM ) return quests;
+  if ( isRumor(marker) ) return [];
+  return quests.filter(q => !q.secret);
+}
+
+/** Badge shown on a pin: explicit badge, or "quest" when an open quest is visible. */
+export function badgeOf(marker) {
+  if ( marker.badge && BADGES[marker.badge] ) return marker.badge;
+  if ( visibleQuests(marker).some(q => (q.status ?? "open") === "open") ) return "quest";
+  return null;
+}
+
+/** Markers from before v0.3 have no tier and stay always visible, so existing maps don't change. */
+export const tierOf = marker => (TIERS.includes(Number(marker.tier)) ? Number(marker.tier) : 1);
+
+export const isOwnNote = marker => !!marker.owner && (marker.owner === game.user.id);
+
 /* -------------------------------------------- */
 /*  Storage: markers live in a scene flag, keyed by id  */
 /* -------------------------------------------- */
 
 export function getMarkers(scene = canvas.scene) {
   const raw = scene?.getFlag(MODULE_ID, FLAG_KEY) ?? {};
-  return Object.values(raw).filter(m => m?.id);
+  return Object.values(raw).filter(m => m?.id && TYPES.includes(m.type));
 }
 
+/** Markers this user may see (ignores zoom level and category filters). */
 export function getVisibleMarkers(scene = canvas.scene) {
-  return getMarkers(scene).filter(m => game.user.isGM || (stateOf(m) !== "unknown"));
+  return getMarkers(scene).filter(m => {
+    if ( m.owner ) return (m.owner === game.user.id) || m.shared;
+    return game.user.isGM || (stateOf(m) !== "unknown");
+  });
 }
 
 export function saveMarker(marker, scene = canvas.scene) {
@@ -130,17 +230,31 @@ export function deleteMarker(id, scene = canvas.scene) {
   return scene.update({ [`flags.${MODULE_ID}.${FLAG_KEY}.-=${id}`]: null });
 }
 
-/** Last style used per marker type, so consecutive markers look alike. */
-const lastStyle = {};
-
-export function rememberStyle(marker) {
-  const { color, textColor, fontSize, iconSize, fillAlpha, icon } = marker;
-  lastStyle[marker.type] = { color, textColor, fontSize, iconSize, fillAlpha, icon };
+/** Categories in use on a scene, for datalists and the legend. */
+export function categoriesOf(markers) {
+  const map = new Map();
+  for ( const m of markers ) {
+    const name = m.category?.trim();
+    if ( !name ) continue;
+    const entry = map.get(name) ?? { name, color: m.color, glyph: m.glyph, type: m.type, count: 0 };
+    entry.count++;
+    map.set(name, entry);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function defaultIcon() {
-  const icons = CONFIG.JournalEntry?.noteIcons ?? {};
-  return icons.Village ?? icons.City ?? Object.values(icons)[0] ?? "icons/svg/village.svg";
+/* -------------------------------------------- */
+/*  Defaults                                    */
+/* -------------------------------------------- */
+
+/** Last style used per marker type, so consecutive markers look alike. */
+const lastStyle = {};
+const STYLE_KEYS = ["color", "textColor", "fontSize", "iconSize", "fillAlpha", "icon", "iconType", "glyph", "shape",
+  "font", "labelStyle", "areaStyle", "lineStyle", "lineWidth", "category", "tier", "letterSpacing"];
+
+export function rememberStyle(marker) {
+  if ( marker.owner ) return;
+  lastStyle[marker.type] = Object.fromEntries(STYLE_KEYS.filter(k => k in marker).map(k => [k, marker[k]]));
 }
 
 export function createMarkerData(type, extra = {}) {
@@ -149,8 +263,14 @@ export function createMarkerData(type, extra = {}) {
     id: foundry.utils.randomID(),
     type,
     name: "",
+    category: "",
+    tier: DEFAULT_TIER[type],
     description: "",
+    image: "",
     journal: "",
+    scene: "",
+    actors: [],
+    quests: [],
     state: setting("defaultState"),
     rumorName: "",
     rumorText: "",
@@ -162,13 +282,58 @@ export function createMarkerData(type, extra = {}) {
     y: 0,
     points: [],
     rotation: 0,
-    icon: type === "pin" ? defaultIcon() : "",
-    color: type === "area" ? "#2e86c1" : "#b03a2e",
+    iconType: "glyph",
+    glyph: DEFAULT_GLYPH,
+    icon: "",
+    shape: "circle",
+    badge: "",
+    color: { area: "#2e86c1", route: "#7a5230" }[type] ?? "#b03a2e",
     textColor: "#ffffff",
+    font: "",
+    labelStyle: "plain",
+    letterSpacing: type === "label" ? Math.round(grid * 0.05) : 0,
     iconSize: Math.round(grid * 0.6),
     fontSize: Math.round(grid * (type === "label" ? 0.5 : 0.28)),
     fillAlpha: 0.2,
+    areaStyle: "territory",
+    lineStyle: "dashed",
+    lineWidth: Math.max(3, Math.round(grid * 0.06)),
+    showTravel: true,
     ...(lastStyle[type] ?? {}),
     ...extra
   };
+}
+
+/** A player's own note (a simple pin that only the owner, or the whole party, can see). */
+export function createNoteData(extra = {}) {
+  const grid = canvas.grid?.size ?? 100;
+  return {
+    id: foundry.utils.randomID(),
+    type: "pin",
+    owner: game.user.id,
+    shared: true,
+    name: "",
+    description: "",
+    x: 0,
+    y: 0,
+    iconType: "glyph",
+    glyph: "fa-solid fa-feather",
+    shape: "pin",
+    color: game.user.color?.css ?? String(game.user.color ?? "#6a8caf"),
+    textColor: "#ffffff",
+    iconSize: Math.round(grid * 0.45),
+    fontSize: Math.round(grid * 0.22),
+    tier: 3,
+    ...extra
+  };
+}
+
+/** Distance of a route in scene units, plus travel time in days. */
+export function routeStats(marker, scene = canvas.scene) {
+  const px = polylineLength(marker.points ?? []);
+  const d = canvas.dimensions;
+  const distance = d ? (px / d.size) * d.distance : 0;
+  const units = scene?.grid?.units ?? d?.units ?? "";
+  const perDay = Number(setting("travelPerDay")) || 0;
+  return { distance, units, days: perDay ? distance / perDay : null };
 }

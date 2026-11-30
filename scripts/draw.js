@@ -1,0 +1,381 @@
+import { compat, colorToInt, BADGES } from "./common.js";
+
+/* -------------------------------------------- */
+/*  Lines                                       */
+/* -------------------------------------------- */
+
+/** Dashed line along a flat point list (closed polygon or open polyline). */
+export function dashedLine(g, pts, dash, gap, { closed = true } = {}) {
+  const n = pts.length / 2;
+  const segments = closed ? n : n - 1;
+  for ( let i = 0; i < segments; i++ ) {
+    const x0 = pts[i * 2], y0 = pts[(i * 2) + 1];
+    const x1 = pts[((i + 1) % n) * 2], y1 = pts[(((i + 1) % n) * 2) + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if ( !len ) continue;
+    const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    for ( let d = 0; d < len; d += dash + gap ) {
+      const e = Math.min(d + dash, len);
+      g.moveTo(x0 + (ux * d), y0 + (uy * d)).lineTo(x0 + (ux * e), y0 + (uy * e));
+    }
+  }
+}
+
+/** Dots along an open polyline. */
+export function dottedLine(g, pts, radius, spacing, color, alpha = 1) {
+  g.lineStyle(0).beginFill(color, alpha);
+  let carry = 0;
+  for ( let i = 2; i < pts.length; i += 2 ) {
+    const x0 = pts[i - 2], y0 = pts[i - 1], x1 = pts[i], y1 = pts[i + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if ( !len ) continue;
+    let d = carry;
+    for ( ; d <= len; d += spacing ) g.drawCircle(x0 + (((x1 - x0) * d) / len), y0 + (((y1 - y0) * d) / len), radius);
+    carry = d - len;
+  }
+  g.endFill();
+}
+
+export function solidLine(g, pts) {
+  g.moveTo(pts[0], pts[1]);
+  for ( let i = 2; i < pts.length; i += 2 ) g.lineTo(pts[i], pts[i + 1]);
+}
+
+export function circlePoints(cx, cy, r, segments = 72) {
+  const pts = [];
+  for ( let i = 0; i < segments; i++ ) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push(cx + (Math.cos(a) * r), cy + (Math.sin(a) * r));
+  }
+  return pts;
+}
+
+/** Smooth an open polyline through its control points (Catmull-Rom). */
+export function smoothPath(pts, samples = 12) {
+  const n = pts.length / 2;
+  if ( n < 3 ) return [...pts];
+  const P = i => {
+    const k = Math.max(0, Math.min(n - 1, i));
+    return [pts[k * 2], pts[(k * 2) + 1]];
+  };
+  const out = [];
+  for ( let i = 0; i < n - 1; i++ ) {
+    const [x0, y0] = P(i - 1), [x1, y1] = P(i), [x2, y2] = P(i + 1), [x3, y3] = P(i + 2);
+    for ( let s = 0; s < samples; s++ ) {
+      const t = s / samples, t2 = t * t, t3 = t2 * t;
+      out.push(
+        0.5 * ((2 * x1) + ((-x0 + x2) * t) + (((2 * x0) - (5 * x1) + (4 * x2) - x3) * t2) + ((-x0 + (3 * x1) - (3 * x2) + x3) * t3)),
+        0.5 * ((2 * y1) + ((-y0 + y2) * t) + (((2 * y0) - (5 * y1) + (4 * y2) - y3) * t2) + ((-y0 + (3 * y1) - (3 * y2) + y3) * t3))
+      );
+    }
+  }
+  out.push(pts.at(-2), pts.at(-1));
+  return out;
+}
+
+/** Hit area for lines: a point counts if it is within `tolerance` of any segment. */
+export class PolylineHitArea {
+  constructor(points, tolerance) {
+    this.points = points;
+    this.tolerance = tolerance;
+  }
+
+  contains(x, y) {
+    const p = this.points;
+    for ( let i = 2; i < p.length; i += 2 ) {
+      const x0 = p[i - 2], y0 = p[i - 1], dx = p[i] - x0, dy = p[i + 1] - y0;
+      const len2 = (dx * dx) + (dy * dy);
+      const f = len2 ? Math.max(0, Math.min(1, (((x - x0) * dx) + ((y - y0) * dy)) / len2)) : 0;
+      if ( Math.hypot(x - (x0 + (f * dx)), y - (y0 + (f * dy))) <= this.tolerance ) return true;
+    }
+    return false;
+  }
+}
+
+/* -------------------------------------------- */
+/*  Text                                        */
+/* -------------------------------------------- */
+
+export function makeTextStyle(size, color, { italic = false, font = "", stroke = true, letterSpacing = 0 } = {}) {
+  const style = CONFIG.canvasTextStyle.clone();
+  style.fontSize = size;
+  style.fill = colorToInt(color);
+  if ( font ) style.fontFamily = font;
+  style.stroke = 0x111111;
+  style.strokeThickness = stroke ? Math.max(2, Math.round(size / 7)) : 0;
+  if ( !stroke ) style.dropShadow = false;
+  style.align = "center";
+  style.wordWrap = false;
+  style.letterSpacing = letterSpacing;
+  if ( italic ) style.fontStyle = "italic";
+  return style;
+}
+
+export function makeText(text, size, color, options = {}) {
+  return new compat.PreciseText(text, makeTextStyle(size, color, options));
+}
+
+/**
+ * A name label below a pin or in an area, optionally on a parchment banner.
+ * @returns {PIXI.Container} centered horizontally at 0, top at 0 (anchorY 0) or centered (anchorY 0.5)
+ */
+export function makeNameLabel(text, m, { italic = false, anchorY = 0 } = {}) {
+  const banner = m.labelStyle === "banner";
+  const c = new PIXI.Container();
+  const label = makeText(text, m.fontSize, banner ? "#2b2015" : m.textColor, { italic, font: m.font, stroke: !banner });
+  label.anchor.set(0.5, 0.5);
+  if ( banner ) {
+    const padX = m.fontSize * 0.6, padY = m.fontSize * 0.22;
+    const w = label.width + (padX * 2), h = label.height + (padY * 2);
+    const tail = h * 0.45;
+    const g = c.addChild(new PIXI.Graphics());
+    const fill = 0xF1E2BC, edge = 0x5A4127;
+    // Ribbon tails
+    g.lineStyle(Math.max(1, h * 0.05), edge, 1).beginFill(0xD9C595, 1);
+    g.drawPolygon([-w / 2, (-h / 2) + (h * 0.25), (-w / 2) - tail, (-h / 2) + (h * 0.25), (-w / 2) - (tail * 0.6), h * 0.38, (-w / 2) - tail, (h / 2) + (h * 0.25), -w / 2, (h / 2) + (h * 0.25)]);
+    g.drawPolygon([w / 2, (-h / 2) + (h * 0.25), (w / 2) + tail, (-h / 2) + (h * 0.25), (w / 2) + (tail * 0.6), h * 0.38, (w / 2) + tail, (h / 2) + (h * 0.25), w / 2, (h / 2) + (h * 0.25)]);
+    g.endFill();
+    // Main band
+    g.lineStyle(Math.max(1, h * 0.06), edge, 1).beginFill(fill, 1).drawRect(-w / 2, -h / 2, w, h).endFill();
+    // Accent color stripe
+    g.lineStyle(0).beginFill(colorToInt(m.color), 1).drawRect(-w / 2, (h / 2) - (h * 0.1), w, h * 0.1).endFill();
+  }
+  c.addChild(label);
+  if ( anchorY === 0 ) c.pivot.y = -c.height / 2;
+  return c;
+}
+
+/**
+ * Text that follows a smoothed path, character by character, always reading left to right.
+ * @returns {PIXI.Container}
+ */
+export function makeCurvedText(text, controlPoints, m, { italic = false } = {}) {
+  let path = smoothPath(controlPoints);
+  if ( path.at(-2) < path[0] ) {
+    const reversed = [];
+    for ( let i = path.length - 2; i >= 0; i -= 2 ) reversed.push(path[i], path[i + 1]);
+    path = reversed;
+  }
+  const style = makeTextStyle(m.fontSize, m.textColor, { italic, font: m.font });
+  const spacing = Number(m.letterSpacing) || 0;
+  const chars = [...text];
+  const widths = chars.map(ch => PIXI.TextMetrics.measureText(ch === " " ? " " : ch, style).width + spacing);
+  const total = widths.reduce((a, b) => a + b, 0) - spacing;
+
+  // Arc length lookup
+  const cum = [0];
+  for ( let i = 2; i < path.length; i += 2 ) cum.push(cum.at(-1) + Math.hypot(path[i] - path[i - 2], path[i + 1] - path[i - 1]));
+  const length = cum.at(-1);
+  const at = d => {
+    d = Math.max(0, Math.min(length, d));
+    let i = 1;
+    while ( (i < cum.length - 1) && (cum[i] < d) ) i++;
+    const seg = cum[i] - cum[i - 1] || 1;
+    const f = (d - cum[i - 1]) / seg;
+    const x0 = path[(i - 1) * 2], y0 = path[((i - 1) * 2) + 1], x1 = path[i * 2], y1 = path[(i * 2) + 1];
+    return { x: x0 + ((x1 - x0) * f), y: y0 + ((y1 - y0) * f), angle: Math.atan2(y1 - y0, x1 - x0) };
+  };
+
+  const c = new PIXI.Container();
+  let d = (length - total) / 2;
+  chars.forEach((ch, i) => {
+    const w = widths[i];
+    if ( ch.trim() ) {
+      const p = at(d + ((w - spacing) / 2));
+      const glyph = c.addChild(new compat.PreciseText(ch, style));
+      glyph.anchor.set(0.5, 0.5);
+      glyph.position.set(p.x, p.y);
+      glyph.rotation = p.angle;
+    }
+    d += w;
+  });
+  return c;
+}
+
+/* -------------------------------------------- */
+/*  Font Awesome glyphs on the canvas           */
+/* -------------------------------------------- */
+
+const glyphCache = new Map();
+
+/** Resolve a Font Awesome class string to its character and font, using the loaded stylesheet. */
+export function resolveGlyph(cls) {
+  if ( glyphCache.has(cls) ) return glyphCache.get(cls);
+  const el = document.createElement("i");
+  el.className = cls;
+  el.style.position = "absolute";
+  el.style.visibility = "hidden";
+  document.body.append(el);
+  const before = getComputedStyle(el, "::before");
+  const content = before.content?.replace(/^["']|["']$/g, "");
+  const result = (content && (content !== "none") && (content !== "normal"))
+    ? { char: content, family: before.fontFamily || getComputedStyle(el).fontFamily, weight: before.fontWeight || "900" }
+    : null;
+  el.remove();
+  glyphCache.set(cls, result);
+  return result;
+}
+
+export function makeGlyph(cls, size, color = "#ffffff", { stroke = false } = {}) {
+  const glyph = resolveGlyph(cls) ?? resolveGlyph("fa-solid fa-location-dot");
+  if ( !glyph ) return null;
+  const style = new PIXI.TextStyle({
+    fontFamily: glyph.family,
+    fontWeight: glyph.weight,
+    fontSize: size,
+    fill: colorToInt(color),
+    stroke: 0x111111,
+    strokeThickness: stroke ? Math.max(2, size / 8) : 0,
+    padding: size * 0.2
+  });
+  const text = new compat.PreciseText(glyph.char, style);
+  text.anchor.set(0.5);
+  return text;
+}
+
+/* -------------------------------------------- */
+/*  Pin shapes                                  */
+/* -------------------------------------------- */
+
+/**
+ * Geometry of a pin shape with radius r. The marker position is the origin.
+ * "pin" is a classic map pin: the origin is its tip, the icon sits above.
+ * @returns {{center: {x: number, y: number}, bottom: number, hit: PIXI.Polygon|PIXI.Circle}}
+ */
+export function drawPinShape(g, shape, r, fill, { line = 0xFFFFFF, lineAlpha = 1, fillAlpha = 1 } = {}) {
+  const lw = Math.max(2, r * 0.12);
+  const begin = () => g.lineStyle(lw, line, lineAlpha).beginFill(fill, fillAlpha);
+  switch ( shape ) {
+    case "none":
+      return { center: { x: 0, y: 0 }, bottom: r * 0.7, hit: new PIXI.Circle(0, 0, r) };
+    case "square":
+      begin().drawRoundedRect(-r, -r, r * 2, r * 2, r * 0.3).endFill();
+      return { center: { x: 0, y: 0 }, bottom: r, hit: new PIXI.Rectangle(-r, -r, r * 2, r * 2) };
+    case "diamond": {
+      const s = r * 1.25;
+      const poly = [0, -s, s, 0, 0, s, -s, 0];
+      begin().drawPolygon(poly).endFill();
+      return { center: { x: 0, y: 0 }, bottom: s, hit: new PIXI.Polygon(poly) };
+    }
+    case "shield": {
+      const poly = [];
+      const top = -r * 1.05;
+      poly.push(-r, top, r, top, r, -r * 0.1);
+      for ( let i = 1; i <= 12; i++ ) {
+        const tt = i / 12;
+        poly.push(r * (1 - tt) * (1 - (tt * 0.15)), (-r * 0.1) + ((r * 1.35) * Math.sin((tt * Math.PI) / 2)));
+      }
+      for ( let i = 11; i >= 1; i-- ) {
+        const tt = i / 12;
+        poly.push(-r * (1 - tt) * (1 - (tt * 0.15)), (-r * 0.1) + ((r * 1.35) * Math.sin((tt * Math.PI) / 2)));
+      }
+      poly.push(-r, -r * 0.1);
+      begin().drawPolygon(poly).endFill();
+      return { center: { x: 0, y: -r * 0.12 }, bottom: r * 1.25, hit: new PIXI.Polygon(poly) };
+    }
+    case "pin": {
+      const cy = -r * 1.55;
+      const phi = Math.acos(r / Math.abs(cy));
+      const poly = [];
+      const a0 = (Math.PI / 2) + phi, a1 = (Math.PI / 2) - phi + (Math.PI * 2);
+      for ( let i = 0; i <= 40; i++ ) {
+        const a = a0 + (((a1 - a0) * i) / 40);
+        poly.push(Math.cos(a) * r, cy + (Math.sin(a) * r));
+      }
+      poly.push(0, 0);
+      begin().drawPolygon(poly).endFill();
+      return { center: { x: 0, y: cy }, bottom: r * 0.15, hit: new PIXI.Polygon(poly) };
+    }
+    default:
+      begin().drawCircle(0, 0, r).endFill();
+      return { center: { x: 0, y: 0 }, bottom: r, hit: new PIXI.Circle(0, 0, r) };
+  }
+}
+
+/** Small round badge with a glyph, e.g. "!" for open quests. */
+export function makeBadge(type, r) {
+  const def = BADGES[type];
+  if ( !def ) return null;
+  const c = new PIXI.Container();
+  const br = Math.max(7, r * 0.42);
+  const g = c.addChild(new PIXI.Graphics());
+  g.lineStyle(Math.max(1.5, br * 0.2), 0xFFFFFF, 1).beginFill(def.color, 1).drawCircle(0, 0, br).endFill();
+  const glyph = makeGlyph(def.glyph, br * 1.1);
+  if ( glyph ) c.addChild(glyph);
+  return c;
+}
+
+export function drawVisitedBadge(g, x, y, r) {
+  const br = Math.max(6, r * 0.4);
+  g.lineStyle(Math.max(1.5, br * 0.22), 0xFFFFFF, 1).beginFill(0x2e9d57, 1).drawCircle(x, y, br).endFill();
+  g.lineStyle(Math.max(1.5, br * 0.28), 0xFFFFFF, 1)
+    .moveTo(x - (br * 0.45), y + (br * 0.02))
+    .lineTo(x - (br * 0.1), y + (br * 0.38))
+    .lineTo(x + (br * 0.48), y - (br * 0.35));
+}
+
+/* -------------------------------------------- */
+/*  Area styles                                 */
+/* -------------------------------------------- */
+
+/**
+ * Draw an area polygon in one of the cartographic styles into container `c`.
+ * - solid: fill + outline
+ * - territory: soft inner glow along the border, like a hand-coloured political map
+ * - hatched: diagonal hatching + outline
+ * - dashed: light fill + dashed border
+ */
+export function drawArea(c, points, m, { rumor = false } = {}) {
+  const color = colorToInt(m.color);
+  const alpha = (m.fillAlpha ?? 0.2) * (rumor ? 0.35 : 1);
+  const lw = Math.max(2, m.fontSize / 8);
+  const style = rumor ? "dashed" : (m.areaStyle ?? "solid");
+  const dash = Math.max(6, m.fontSize * 0.6);
+
+  const masked = () => {
+    const mask = c.addChild(new PIXI.Graphics());
+    mask.beginFill(0xFFFFFF, 1).drawPolygon(points).endFill();
+    const g = c.addChild(new PIXI.Graphics());
+    g.mask = mask;
+    return g;
+  };
+
+  switch ( style ) {
+    case "territory": {
+      const base = c.addChild(new PIXI.Graphics());
+      base.beginFill(color, alpha * 0.5).drawPolygon(points).endFill();
+      const glow = masked();
+      const width = Math.max(lw * 10, (canvas.grid?.size ?? 100) * 0.6);
+      for ( const [f, a] of [[1, 0.12], [0.66, 0.16], [0.36, 0.24], [0.14, 0.4]] ) {
+        glow.lineStyle(width * f, color, Math.min(1, a * (alpha / 0.2))).drawPolygon(points);
+      }
+      const edge = c.addChild(new PIXI.Graphics());
+      edge.lineStyle(lw, color, 0.95).drawPolygon(points);
+      break;
+    }
+    case "hatched": {
+      const base = c.addChild(new PIXI.Graphics());
+      base.beginFill(color, alpha * 0.4).drawPolygon(points).endFill();
+      const hatch = masked();
+      const xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2 === 1);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const step = Math.max(8, m.fontSize * 0.7);
+      hatch.lineStyle(Math.max(1.5, lw * 0.6), color, Math.min(1, 0.35 + alpha));
+      for ( let x = minX - (maxY - minY); x < maxX; x += step ) hatch.moveTo(x, maxY).lineTo(x + (maxY - minY), minY);
+      const edge = c.addChild(new PIXI.Graphics());
+      edge.lineStyle(lw, color, 0.95).drawPolygon(points);
+      break;
+    }
+    case "dashed": {
+      const g = c.addChild(new PIXI.Graphics());
+      g.beginFill(color, alpha * 0.6).drawPolygon(points).endFill();
+      g.lineStyle(lw, color, rumor ? 0.7 : 0.95);
+      dashedLine(g, points, dash, dash * 0.8);
+      break;
+    }
+    default: {
+      const g = c.addChild(new PIXI.Graphics());
+      g.lineStyle(lw, color, 0.9).beginFill(color, alpha).drawPolygon(points).endFill();
+    }
+  }
+}

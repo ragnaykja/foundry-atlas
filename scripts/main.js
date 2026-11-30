@@ -1,7 +1,13 @@
 import { MODULE_ID, LAYER_NAME, SOCKET, STATES } from "./common.js";
 import { AtlasMarkerLayer } from "./layer.js";
-import { MarkerList } from "./apps.js";
+import { MarkerList } from "./list.js";
 import { handleReveal, enhanceRevealChat } from "./discovery.js";
+import { handleNoteRequest } from "./notes.js";
+
+const refreshVisibility = () => {
+  canvas?.[LAYER_NAME]?.updateVisibility();
+  MarkerList.refresh();
+};
 
 Hooks.once("init", () => {
   CONFIG.Canvas.layers[LAYER_NAME] = { layerClass: AtlasMarkerLayer, group: "interface" };
@@ -15,6 +21,8 @@ Hooks.once("init", () => {
     default: defaultValue,
     ...extra
   });
+
+  // Discovery
   register("defaultState", String, "known", {
     choices: Object.fromEntries(STATES.map(s => [s, `ATLAS.States.${s}`]))
   });
@@ -22,14 +30,32 @@ Hooks.once("init", () => {
   register("panOnReveal", Boolean, false);
   register("chatOnReveal", Boolean, false);
 
+  // Cartography
+  register("lodEnabled", Boolean, true, { onChange: refreshVisibility });
+  register("lodScale", Number, 1, { range: { min: 0.2, max: 3, step: 0.1 }, onChange: refreshVisibility });
+  register("travelPerDay", Number, 24, { onChange: () => canvas?.[LAYER_NAME]?.refreshMarkers() });
+
+  // Players
+  register("allowPlayerNotes", Boolean, true, { requiresReload: true });
+
+  // Per viewer: categories hidden via the legend
+  game.settings.register(MODULE_ID, "hiddenCategories", {
+    scope: "client",
+    config: false,
+    type: Array,
+    default: [],
+    onChange: refreshVisibility
+  });
+
   // Reveal messages in chat pan to the place when clicked
   const chatHook = (game.release?.generation ?? 12) >= 13 ? "renderChatMessageHTML" : "renderChatMessage";
   Hooks.on(chatHook, enhanceRevealChat);
 });
 
 Hooks.once("ready", () => {
-  game.socket.on(SOCKET, payload => {
+  game.socket.on(SOCKET, (payload, senderId) => {
     if ( payload?.action === "reveal" ) handleReveal(payload);
+    else if ( payload?.action === "note" ) handleNoteRequest(payload, typeof senderId === "string" ? senderId : undefined);
   });
 });
 
@@ -39,12 +65,16 @@ Hooks.once("ready", () => {
 
 Hooks.on("getSceneControlButtons", controls => {
   const isGM = game.user.isGM;
+  const notes = isGM || game.settings.get(MODULE_ID, "allowPlayerNotes");
   const tools = [
     { name: "select", title: "ATLAS.Tools.Select", icon: "fa-solid fa-arrow-pointer", visible: true },
     { name: "pin", title: "ATLAS.Tools.Pin", icon: "fa-solid fa-location-dot", visible: isGM },
     { name: "area", title: "ATLAS.Tools.Area", icon: "fa-solid fa-draw-polygon", visible: isGM },
+    { name: "route", title: "ATLAS.Tools.Route", icon: "fa-solid fa-route", visible: isGM },
     { name: "label", title: "ATLAS.Tools.Label", icon: "fa-solid fa-font", visible: isGM },
-    { name: "list", title: "ATLAS.Tools.List", icon: "fa-solid fa-list", visible: true, button: true, onClick: () => MarkerList.show() }
+    { name: "curve", title: "ATLAS.Tools.Curve", icon: "fa-solid fa-bezier-curve", visible: isGM },
+    { name: "note", title: "ATLAS.Tools.Note", icon: "fa-solid fa-feather", visible: notes },
+    { name: "list", title: "ATLAS.Tools.List", icon: "fa-solid fa-map", visible: true, button: true, onClick: () => MarkerList.show() }
   ];
   const control = {
     name: LAYER_NAME,
@@ -77,14 +107,18 @@ Hooks.on("getSceneControlButtons", controls => {
   };
 });
 
-// On tool change: abort an unfinished polygon and update which markers catch clicks
+// On tool change: abort an unfinished polyline and update which markers catch clicks
 Hooks.on("renderSceneControls", () => {
   const layer = canvas?.[LAYER_NAME];
   if ( !layer ) return;
   const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( tool !== "area" ) layer.cancelDrawing();
+  if ( !["area", "curve", "route"].includes(tool) ) layer.cancelDrawing();
   layer.applyInteractivity();
+  layer.updateVisibility();
 });
+
+// Detail tiers depend on the zoom level
+Hooks.on("canvasPan", () => canvas?.[LAYER_NAME]?.updateVisibility());
 
 /* -------------------------------------------- */
 /*  Live sync: markers are stored in scene flags  */

@@ -5,37 +5,123 @@
       "Select": "Select / Move",
       "Pin": "Mark a location (pin)",
       "Area": "Mark an area (polygon)",
+      "Route": "Draw a route",
       "Label": "Place a label",
-      "List": "Marker list"
+      "Curve": "Curved label (text along a line)",
+      "Note": "Personal note",
+      "List": "Legend & marker list"
     },
     "Types": {
       "pin": "Location",
       "area": "Area",
-      "label": "Label"
+      "label": "Label",
+      "route": "Route"
+    },
+    "Tiers": {
+      "1": "1 – Realm / region (always visible)",
+      "2": "2 – City / main route",
+      "3": "3 – Place",
+      "4": "4 – Detail (only when zoomed in)"
+    },
+    "IconTypes": { "glyph": "Icon from the set", "image": "Custom image" },
+    "Shapes": {
+      "circle": "Circle",
+      "pin": "Map pin",
+      "shield": "Shield",
+      "diamond": "Diamond",
+      "square": "Square",
+      "none": "Icon only"
+    },
+    "Badges": {
+      "auto": "Automatic (! for open quests)",
+      "quest": "Quest (!)",
+      "danger": "Danger",
+      "shop": "Trade",
+      "info": "Info",
+      "star": "Special"
+    },
+    "AreaStyles": {
+      "solid": "Fill",
+      "territory": "Territory (soft edge)",
+      "hatched": "Hatched",
+      "dashed": "Dashed border"
+    },
+    "LineStyles": { "solid": "Solid", "dashed": "Dashed", "dotted": "Dotted" },
+    "LabelStyles": { "plain": "Plain", "banner": "Banner" },
+    "Quest": { "open": "Open", "done": "Done", "failed": "Failed" },
+    "States": {
+      "unknown": "Unknown",
+      "rumor": "Rumor",
+      "known": "Known",
+      "visited": "Visited"
     },
     "Config": {
       "TitleNew": "Create {type}",
       "TitleEdit": "Edit {type}",
+      "Tabs": {
+        "general": "General",
+        "look": "Look",
+        "discovery": "Discovery",
+        "links": "Links"
+      },
       "Name": "Name",
+      "Category": "Category",
+      "CategoryPlaceholder": "e.g. Kingdom of Arden, Taverns",
+      "CategoryHint": "Shown in the legend, where players can toggle categories.",
+      "Tier": "Detail tier",
+      "TierHint": "Higher tiers only appear when zooming in.",
+      "Description": "Description",
+      "DescriptionHint": "Shown when clicked. @UUID[…] links work.",
+      "Image": "Image",
+      "ImagePlaceholder": "Image for the info card",
+      "ImageHint": "Shown in the hover card and info window.",
+      "IconType": "Icon type",
+      "IconImage": "Image file",
       "Icon": "Icon",
-      "IconCustom": "Custom image…",
+      "Shape": "Shape",
+      "Badge": "Badge",
+      "BadgeHint": "Small sign at the top left of the pin.",
       "IconSize": "Icon size (px)",
       "Color": "Color",
       "TextColor": "Text color",
+      "AreaStyle": "Area style",
+      "FillAlpha": "Opacity",
+      "LineStyle": "Line style",
+      "LineWidth": "Line width (px)",
+      "ShowTravel": "Distance & travel time",
+      "ShowTravelHint": "Calculated from the scene grid and {perDay} units per day (module setting).",
+      "Font": "Font",
+      "FontDefault": "Default",
       "FontSize": "Font size (px)",
-      "FillAlpha": "Fill opacity",
+      "LabelStyle": "Name style",
+      "LetterSpacing": "Letter spacing (px)",
       "Rotation": "Rotation (°)",
-      "Description": "Description",
-      "DescriptionHint": "Shown when clicked. @UUID[…] links work.",
-      "Journal": "Linked journal",
-      "JournalHint": "Drop a journal entry or page here.",
+      "CurvedHint": "The text follows the drawn line.",
       "State": "Discovery state",
       "StateHint": "What the party knows about this place. Players cannot see unknown markers.",
       "RumorName": "Rumor title",
       "RumorText": "What people say",
       "RumorFuzzy": "Approximate location",
       "RumorRadius": "Radius (px)",
-      "RumorFuzzyHint": "Players only see a circle somewhere around the real place."
+      "RumorFuzzyHint": "Players only see a circle somewhere around the real place.",
+      "Journal": "Journal",
+      "JournalHint": "Drop a journal entry or page here.",
+      "Scene": "Scene",
+      "SceneHint": "Drop a scene here, e.g. the city map. The info window then offers “View scene”.",
+      "DropHere": "Drop here…",
+      "Actors": "People here",
+      "ActorsHint": "Drop actors here. Players only see actors they have access to.",
+      "Quests": "Quests",
+      "QuestsHint": "Open quests show a “!” on the pin. Secret ones (lock) are GM only.",
+      "QuestPlaceholder": "Quest…",
+      "QuestSecret": "Secret",
+      "AddQuest": "Add quest",
+      "Shared": "Share with the party",
+      "SharedHint": "Otherwise only you can see this note."
+    },
+    "Note": {
+      "TitleNew": "Place a note",
+      "TitleEdit": "Edit note"
     },
     "Buttons": {
       "Save": "Save",
@@ -43,41 +129,42 @@
       "Cancel": "Cancel",
       "Close": "Close",
       "OpenJournal": "Open journal",
+      "ViewScene": "View scene",
+      "ActivateScene": "Activate for everyone",
       "Edit": "Edit",
       "Browse": "Browse"
     },
     "Notify": {
       "AreaTooFew": "An area needs at least 3 points.",
       "AreaHint": "Click to place points. Double-click, Enter or clicking the first point closes the area. Right-click/Backspace removes the last point, Esc cancels.",
+      "LineTooFew": "A line needs at least 2 points.",
+      "LineHint": "Click to place points. Double-click or Enter finishes the line. Right-click/Backspace removes the last point, Esc cancels.",
       "DeleteTitle": "Delete marker",
       "DeleteConfirm": "Really delete “{name}”?",
-      "NoJournalAccess": "You don't have access to this journal."
+      "NeedGM": "A GM must be online to save notes."
     },
     "List": {
-      "Title": "Map Markers",
+      "Title": "Atlas",
+      "Legend": "Legend",
+      "ShowCategory": "Show",
+      "HideCategory": "Hide",
       "Empty": "No markers on this scene.",
       "Search": "Search…"
     },
-    "Unnamed": "(unnamed)",
-    "ClickHint": "Click for details",
-    "States": {
-      "unknown": "Unknown",
-      "rumor": "Rumor",
-      "known": "Known",
-      "visited": "Visited"
+    "Card": {
+      "OpenQuests": "{n} open"
     },
-    "Rumor": {
-      "Default": "A rumor"
+    "Route": {
+      "Day": "{days} day",
+      "Days": "{days} days"
     },
+    "Rumor": { "Default": "A rumor" },
     "Reveal": {
       "rumor": "Rumor",
       "discovered": "New place discovered",
       "confirmed": "Rumor confirmed"
     },
-    "Menu": {
-      "Announce": "Announce"
-    },
-    "ClickHintGM": "Right-click: discovery state",
+    "Menu": { "Announce": "Announce" },
     "Settings": {
       "defaultState": {
         "Name": "Discovery state of new markers",
@@ -89,12 +176,31 @@
       },
       "panOnReveal": {
         "Name": "Pan camera to discoveries",
-        "Hint": "Pans the players view to the revealed place if they are viewing the same scene."
+        "Hint": "Pans the players' view to the revealed place if they are viewing the same scene."
       },
       "chatOnReveal": {
         "Name": "Record discoveries in chat",
         "Hint": "Posts every announced discovery as a chat message. Clicking it pans to the place."
+      },
+      "lodEnabled": {
+        "Name": "Detail tiers when zooming",
+        "Hint": "Shows markers by detail tier only when zoomed in far enough. The GM always sees everything on the Map Markers layer."
+      },
+      "lodScale": {
+        "Name": "Detail tier factor",
+        "Hint": "Higher = details need more zoom to appear. Use a smaller value for very large maps."
+      },
+      "travelPerDay": {
+        "Name": "Travel distance per day",
+        "Hint": "In scene grid units (e.g. 24 miles). Used for route travel times. 0 hides travel time."
+      },
+      "allowPlayerNotes": {
+        "Name": "Allow player notes",
+        "Hint": "Players can place their own pins, private or shared with the party. Saved through a GM who is online."
       }
-    }
+    },
+    "Unnamed": "(unnamed)",
+    "ClickHint": "Click for details",
+    "ClickHintGM": "Right-click: discovery state"
   }
 }

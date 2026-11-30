@@ -5,37 +5,123 @@
       "Select": "Auswählen / Verschieben",
       "Pin": "Ort markieren (Pin)",
       "Area": "Gebiet markieren (Polygon)",
+      "Route": "Route zeichnen",
       "Label": "Beschriftung setzen",
-      "List": "Markerliste"
+      "Curve": "Bogen-Beschriftung (Text entlang einer Linie)",
+      "Note": "Eigene Notiz",
+      "List": "Legende & Markerliste"
     },
     "Types": {
       "pin": "Ort",
       "area": "Gebiet",
-      "label": "Beschriftung"
+      "label": "Beschriftung",
+      "route": "Route"
+    },
+    "Tiers": {
+      "1": "1 – Reich / Region (immer sichtbar)",
+      "2": "2 – Stadt / Hauptroute",
+      "3": "3 – Ort",
+      "4": "4 – Detail (nur nah herangezoomt)"
+    },
+    "IconTypes": { "glyph": "Symbol aus dem Satz", "image": "Eigenes Bild" },
+    "Shapes": {
+      "circle": "Kreis",
+      "pin": "Stecknadel",
+      "shield": "Wappenschild",
+      "diamond": "Raute",
+      "square": "Quadrat",
+      "none": "Nur Symbol"
+    },
+    "Badges": {
+      "auto": "Automatisch (! bei offenen Aufträgen)",
+      "quest": "Auftrag (!)",
+      "danger": "Gefahr",
+      "shop": "Handel",
+      "info": "Info",
+      "star": "Besonders"
+    },
+    "AreaStyles": {
+      "solid": "Fläche",
+      "territory": "Territorium (weicher Rand)",
+      "hatched": "Schraffiert",
+      "dashed": "Gestrichelte Grenze"
+    },
+    "LineStyles": { "solid": "Durchgezogen", "dashed": "Gestrichelt", "dotted": "Gepunktet" },
+    "LabelStyles": { "plain": "Schlicht", "banner": "Banner" },
+    "Quest": { "open": "Offen", "done": "Erledigt", "failed": "Gescheitert" },
+    "States": {
+      "unknown": "Unbekannt",
+      "rumor": "Gerücht",
+      "known": "Bekannt",
+      "visited": "Besucht"
     },
     "Config": {
       "TitleNew": "{type} erstellen",
       "TitleEdit": "{type} bearbeiten",
+      "Tabs": {
+        "general": "Allgemein",
+        "look": "Aussehen",
+        "discovery": "Entdeckung",
+        "links": "Verknüpfungen"
+      },
       "Name": "Name",
+      "Category": "Kategorie",
+      "CategoryPlaceholder": "z. B. Königreich Arden, Tavernen",
+      "CategoryHint": "Erscheint in der Legende. Spieler können Kategorien dort ein- und ausblenden.",
+      "Tier": "Detailstufe",
+      "TierHint": "Höhere Stufen erscheinen erst beim Hineinzoomen.",
+      "Description": "Beschreibung",
+      "DescriptionHint": "Wird beim Anklicken angezeigt. @UUID[…]-Links funktionieren.",
+      "Image": "Bild",
+      "ImagePlaceholder": "Bild für Infokarte",
+      "ImageHint": "Erscheint in der Hover-Karte und im Info-Fenster.",
+      "IconType": "Symbolart",
+      "IconImage": "Bilddatei",
       "Icon": "Symbol",
-      "IconCustom": "Eigenes Bild…",
+      "Shape": "Form",
+      "Badge": "Abzeichen",
+      "BadgeHint": "Kleines Zeichen oben links am Pin.",
       "IconSize": "Symbolgröße (px)",
       "Color": "Farbe",
       "TextColor": "Schriftfarbe",
+      "AreaStyle": "Gebietsstil",
+      "FillAlpha": "Deckkraft",
+      "LineStyle": "Linienstil",
+      "LineWidth": "Linienstärke (px)",
+      "ShowTravel": "Entfernung & Reisezeit",
+      "ShowTravelHint": "Berechnet aus dem Szenenraster und {perDay} Einheiten pro Tag (Moduleinstellung).",
+      "Font": "Schriftart",
+      "FontDefault": "Standard",
       "FontSize": "Schriftgröße (px)",
-      "FillAlpha": "Deckkraft der Fläche",
+      "LabelStyle": "Namensstil",
+      "LetterSpacing": "Zeichenabstand (px)",
       "Rotation": "Drehung (°)",
-      "Description": "Beschreibung",
-      "DescriptionHint": "Wird beim Anklicken angezeigt. @UUID[…]-Links funktionieren.",
-      "Journal": "Verknüpftes Journal",
-      "JournalHint": "Journal oder Journalseite hierher ziehen.",
+      "CurvedHint": "Der Text folgt der gezeichneten Linie.",
       "State": "Wissensstand",
       "StateHint": "Was die Gruppe über diesen Ort weiß. Unbekannte Marker sehen Spieler nicht.",
       "RumorName": "Gerücht-Titel",
       "RumorText": "Was man sich erzählt",
       "RumorFuzzy": "Ungefähre Lage",
       "RumorRadius": "Radius (px)",
-      "RumorFuzzyHint": "Spieler sehen nur einen Kreis irgendwo um den echten Ort."
+      "RumorFuzzyHint": "Spieler sehen nur einen Kreis irgendwo um den echten Ort.",
+      "Journal": "Journal",
+      "JournalHint": "Journal oder Journalseite hierher ziehen.",
+      "Scene": "Szene",
+      "SceneHint": "Szene hierher ziehen, z. B. die Stadtkarte. Im Info-Fenster gibt es dann „Szene ansehen“.",
+      "DropHere": "Hierher ziehen…",
+      "Actors": "Personen vor Ort",
+      "ActorsHint": "Akteure hierher ziehen. Spieler sehen nur Akteure, auf die sie Zugriff haben.",
+      "Quests": "Aufträge",
+      "QuestsHint": "Offene Aufträge zeigen ein „!“ am Pin. Geheime (Schloss) sehen nur Spielleiter.",
+      "QuestPlaceholder": "Auftrag…",
+      "QuestSecret": "Geheim",
+      "AddQuest": "Auftrag hinzufügen",
+      "Shared": "Mit der Gruppe teilen",
+      "SharedHint": "Sonst siehst nur du diese Notiz."
+    },
+    "Note": {
+      "TitleNew": "Notiz setzen",
+      "TitleEdit": "Notiz bearbeiten"
     },
     "Buttons": {
       "Save": "Speichern",
@@ -43,41 +129,42 @@
       "Cancel": "Abbrechen",
       "Close": "Schließen",
       "OpenJournal": "Journal öffnen",
+      "ViewScene": "Szene ansehen",
+      "ActivateScene": "Für alle aktivieren",
       "Edit": "Bearbeiten",
       "Browse": "Durchsuchen"
     },
     "Notify": {
       "AreaTooFew": "Ein Gebiet braucht mindestens 3 Punkte.",
       "AreaHint": "Punkte per Klick setzen. Doppelklick, Enter oder Klick auf den ersten Punkt schließt das Gebiet. Rechtsklick/Backspace entfernt den letzten Punkt, Esc bricht ab.",
+      "LineTooFew": "Eine Linie braucht mindestens 2 Punkte.",
+      "LineHint": "Punkte per Klick setzen. Doppelklick oder Enter beendet die Linie. Rechtsklick/Backspace entfernt den letzten Punkt, Esc bricht ab.",
       "DeleteTitle": "Marker löschen",
       "DeleteConfirm": "„{name}“ wirklich löschen?",
-      "NoJournalAccess": "Du hast keinen Zugriff auf dieses Journal."
+      "NeedGM": "Zum Speichern von Notizen muss eine Spielleitung online sein."
     },
     "List": {
-      "Title": "Kartenmarker",
+      "Title": "Atlas",
+      "Legend": "Legende",
+      "ShowCategory": "Einblenden",
+      "HideCategory": "Ausblenden",
       "Empty": "Keine Marker auf dieser Szene.",
       "Search": "Suchen…"
     },
-    "Unnamed": "(ohne Namen)",
-    "ClickHint": "Klicken für Details",
-    "States": {
-      "unknown": "Unbekannt",
-      "rumor": "Gerücht",
-      "known": "Bekannt",
-      "visited": "Besucht"
+    "Card": {
+      "OpenQuests": "{n} offen"
     },
-    "Rumor": {
-      "Default": "Ein Gerücht"
+    "Route": {
+      "Day": "{days} Tag",
+      "Days": "{days} Tage"
     },
+    "Rumor": { "Default": "Ein Gerücht" },
     "Reveal": {
       "rumor": "Gerücht",
       "discovered": "Neuer Ort entdeckt",
       "confirmed": "Gerücht bestätigt"
     },
-    "Menu": {
-      "Announce": "Ankündigen"
-    },
-    "ClickHintGM": "Rechtsklick: Wissensstand",
+    "Menu": { "Announce": "Ankündigen" },
     "Settings": {
       "defaultState": {
         "Name": "Wissensstand neuer Marker",
@@ -94,7 +181,26 @@
       "chatOnReveal": {
         "Name": "Entdeckungen im Chat festhalten",
         "Hint": "Schreibt jede angekündigte Entdeckung als Chatnachricht. Ein Klick darauf schwenkt zum Ort."
+      },
+      "lodEnabled": {
+        "Name": "Detailstufen beim Zoomen",
+        "Hint": "Blendet Marker je nach Detailstufe erst beim Hineinzoomen ein. Die Spielleitung sieht in der Kartenmarker-Ebene immer alles."
+      },
+      "lodScale": {
+        "Name": "Detailstufen-Faktor",
+        "Hint": "Höher = Details erscheinen erst bei stärkerem Zoom. Für sehr große Karten kleiner wählen."
+      },
+      "travelPerDay": {
+        "Name": "Reisestrecke pro Tag",
+        "Hint": "In Einheiten des Szenenrasters (z. B. 24 Meilen). Wird für die Reisezeit von Routen genutzt. 0 blendet die Reisezeit aus."
+      },
+      "allowPlayerNotes": {
+        "Name": "Spieler-Notizen erlauben",
+        "Hint": "Spieler können eigene Pins setzen, privat oder für die Gruppe. Gespeichert wird über eine Spielleitung, die online ist."
       }
-    }
+    },
+    "Unnamed": "(ohne Namen)",
+    "ClickHint": "Klicken für Details",
+    "ClickHintGM": "Rechtsklick: Wissensstand"
   }
 }

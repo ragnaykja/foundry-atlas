@@ -1,49 +1,31 @@
 import {
-  LAYER_NAME, compat, t, colorToInt, polygonCenter, viewName, playerName,
-  STATE_RANK, stateOf, isFuzzy, getVisibleMarkers, saveMarker, createMarkerData
+  MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
+  playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH,
+  getVisibleMarkers, saveMarker, createMarkerData, createNoteData
 } from "./common.js";
-import { editMarker, showMarkerInfo, showStateMenu } from "./apps.js";
+import {
+  dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea
+} from "./draw.js";
+import { editMarker, editNote } from "./config.js";
+import { showMarkerInfo, hoverCardHTML } from "./info.js";
+import { showStateMenu } from "./menu.js";
+import { saveNote } from "./notes.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
-
-/* -------------------------------------------- */
-/*  Drawing helpers                             */
-/* -------------------------------------------- */
-
-/** Dashed outline of a closed flat-point polygon (PIXI v7 has no native dashes). */
-function dashedPolygon(g, pts, dash, gap) {
-  const n = pts.length / 2;
-  for ( let i = 0; i < n; i++ ) {
-    const x0 = pts[i * 2], y0 = pts[(i * 2) + 1];
-    const x1 = pts[((i + 1) % n) * 2], y1 = pts[(((i + 1) % n) * 2) + 1];
-    const len = Math.hypot(x1 - x0, y1 - y0);
-    if ( !len ) continue;
-    const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
-    for ( let d = 0; d < len; d += dash + gap ) {
-      const e = Math.min(d + dash, len);
-      g.moveTo(x0 + (ux * d), y0 + (uy * d)).lineTo(x0 + (ux * e), y0 + (uy * e));
-    }
-  }
-}
-
-function circlePoints(cx, cy, r, segments = 72) {
-  const pts = [];
-  for ( let i = 0; i < segments; i++ ) {
-    const a = (i / segments) * Math.PI * 2;
-    pts.push(cx + (Math.cos(a) * r), cy + (Math.sin(a) * r));
-  }
-  return pts;
-}
 
 const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.pow(p - 1, 2));
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
 
+/** Tools that place something by clicking on the map. */
+const CREATE_TOOLS = ["pin", "area", "label", "curve", "route", "note"];
+/** Tools that draw a polyline point by point. */
+const POLY_TOOLS = { area: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 } };
+
 /**
- * Canvas layer that renders all map markers (pins, areas, labels) of the current scene
- * according to their discovery state, and handles the GM drawing tools.
- *
- * Pins stay visible and clickable on every layer, so players can hover/click
- * locations without switching tools.
+ * Canvas layer that renders all map markers of the current scene according to their
+ * discovery state, zoom level (detail tier) and the viewer's category filter,
+ * and handles the drawing tools.
  */
 export class AtlasMarkerLayer extends BaseLayer {
 
@@ -63,7 +45,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   /** Running reveal animations. */
   #animations = new Set();
 
-  /** Polygon currently being drawn: flat [x,y,...] array, or null. */
+  /** Polyline being drawn: {mode, pts} or null. */
   #drawing = null;
 
   /** Active drag of an existing marker. */
@@ -79,6 +61,10 @@ export class AtlasMarkerLayer extends BaseLayer {
     return this.#markers.get(id);
   }
 
+  get #containers() {
+    return [this.areas, this.routes, this.labels, this.pins].filter(Boolean);
+  }
+
   /* -------------------------------------------- */
   /*  Rendering                                   */
   /* -------------------------------------------- */
@@ -86,6 +72,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   async _draw(options) {
     this.#ranks = null;
     this.areas = this.addChild(new PIXI.Container());
+    this.routes = this.addChild(new PIXI.Container());
     this.labels = this.addChild(new PIXI.Container());
     this.pins = this.addChild(new PIXI.Container());
     this.fx = this.addChild(new PIXI.Container());
@@ -100,12 +87,13 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#hideTooltip();
     this.#stopAnimations();
     this.#markers.clear();
-    this.areas = this.labels = this.pins = this.fx = this.preview = null;
+    this.areas = this.routes = this.labels = this.pins = this.fx = this.preview = null;
     return super._tearDown(options);
   }
 
   _activate() {
     this.applyInteractivity();
+    this.updateVisibility();
   }
 
   _deactivate() {
@@ -113,6 +101,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.interactiveChildren = true;
     this.cancelDrawing();
     this.applyInteractivity();
+    this.updateVisibility();
   }
 
   /** Rebuild all marker display objects from the scene flags. */
@@ -121,17 +110,17 @@ export class AtlasMarkerLayer extends BaseLayer {
     const renderId = ++this.#renderId;
     const markers = getVisibleMarkers();
 
-    // Preload pin icons
+    // Preload image icons (Font Awesome glyphs need no loading)
     const textures = new Map();
-    const sources = new Set(markers.filter(m => (m.type === "pin") && m.icon).map(m => m.icon));
+    const sources = new Set(markers.filter(m => (m.type === "pin") && this.#usesImage(m)).map(m => m.icon));
     await Promise.all([...sources].map(async src => {
       try { textures.set(src, await compat.loadTexture(src)); }
-      catch(err) { console.warn(`atlas-markers | Could not load icon ${src}`, err); }
+      catch(err) { console.warn(`${MODULE_ID} | Could not load icon ${src}`, err); }
     }));
     if ( (renderId !== this.#renderId) || !this.pins || this.destroyed ) return;
 
     this.#stopAnimations();
-    for ( const container of [this.areas, this.labels, this.pins, this.fx] ) {
+    for ( const container of [...this.#containers, this.fx] ) {
       for ( const child of container.removeChildren() ) child.destroy({ children: true });
     }
 
@@ -143,7 +132,9 @@ export class AtlasMarkerLayer extends BaseLayer {
       const state = stateOf(m);
       const rank = STATE_RANK[state];
       this.#ranks.set(m.id, rank);
-      const objects = this.#buildMarker(m, state, textures);
+      let objects = [];
+      try { objects = this.#buildMarker(m, state, textures); }
+      catch(err) { console.error(`${MODULE_ID} | Could not draw marker ${m.id}`, err); }
       if ( !objects.length ) continue;
 
       // Something became more known since the last render → play the reveal animation
@@ -154,6 +145,11 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     this.pins.children.sort((a, b) => a.y - b.y);
     this.applyInteractivity();
+    this.updateVisibility();
+  }
+
+  #usesImage(m) {
+    return (m.iconType === "image") || (!m.iconType && !!m.icon);
   }
 
   /**
@@ -164,105 +160,144 @@ export class AtlasMarkerLayer extends BaseLayer {
   #buildMarker(m, state, textures) {
     const isGM = game.user.isGM;
     const objects = [];
-    const add = (container, obj, { passive = false, alpha = 1 } = {}) => {
+    const add = (obj, { passive = false, alpha = 1 } = {}) => {
       if ( !obj ) return;
       obj.marker = m;
       obj.atlasPassive = passive;
       obj.alpha = alpha;
-      container.addChild(obj);
+      this.#containerFor(m).addChild(obj);
       if ( !passive ) this.#bindEvents(obj, m);
       objects.push(obj);
     };
-    const container = { pin: this.pins, area: this.areas, label: this.labels }[m.type];
 
     if ( state === "rumor" ) {
       // What players see. For the GM it is a non-interactive overlay over the real marker.
-      add(container, this.#buildRumor(m), { passive: isGM, alpha: isGM ? 0.8 : 1 });
-      if ( isGM ) add(container, this.#buildReal(m, textures, state), { alpha: 0.5 });
+      add(this.#buildRumor(m), { passive: isGM, alpha: isGM ? 0.8 : 1 });
+      if ( isGM ) add(this.#buildReal(m, textures, state), { alpha: 0.5 });
     }
-    else add(container, this.#buildReal(m, textures, state), { alpha: (state === "unknown") ? 0.35 : 1 });
+    else add(this.#buildReal(m, textures, state), { alpha: (state === "unknown") ? 0.35 : 1 });
     return objects;
+  }
+
+  #containerFor(m) {
+    return { pin: this.pins, area: this.areas, label: this.labels, route: this.routes }[m.type];
   }
 
   #buildReal(m, textures, state) {
     switch ( m.type ) {
       case "pin": return this.#buildPin(m, textures.get(m.icon), { visited: state === "visited" });
       case "area": return (m.points?.length >= 6) ? this.#buildArea(m) : null;
-      case "label": return m.name ? this.#buildLabel(m) : null;
+      case "label": return m.name ? this.#buildLabel(m, m.name) : null;
+      case "route": return (m.points?.length >= 4) ? this.#buildRoute(m) : null;
     }
-  }
-
-  #makeText(text, size, color, { italic = false } = {}) {
-    const style = CONFIG.canvasTextStyle.clone();
-    style.fontSize = size;
-    style.fill = colorToInt(color);
-    style.stroke = 0x111111;
-    style.strokeThickness = Math.max(2, Math.round(size / 7));
-    style.align = "center";
-    style.wordWrap = false;
-    if ( italic ) style.fontStyle = "italic";
-    return new compat.PreciseText(text, style);
   }
 
   #buildPin(m, texture, { visited = false } = {}) {
     const c = new PIXI.Container();
     c.position.set(m.x, m.y);
     const r = m.iconSize / 2;
-    const g = c.addChild(new PIXI.Graphics());
-    g.lineStyle(Math.max(2, r * 0.12), 0xFFFFFF, 1)
-      .beginFill(colorToInt(m.color), 1)
-      .drawCircle(0, 0, r)
-      .endFill();
-    if ( texture ) {
-      const icon = c.addChild(new PIXI.Sprite(texture));
-      icon.anchor.set(0.5);
-      icon.width = icon.height = m.iconSize * 0.62;
+    const shape = m.shape ?? "circle";
+    const geo = drawPinShape(c.addChild(new PIXI.Graphics()), shape, r, colorToInt(m.color));
+    const { x: cx, y: cy } = geo.center;
+
+    if ( this.#usesImage(m) ) {
+      if ( texture ) {
+        const icon = c.addChild(new PIXI.Sprite(texture));
+        icon.anchor.set(0.5);
+        icon.position.set(cx, cy);
+        icon.width = icon.height = m.iconSize * (shape === "none" ? 1 : 0.62);
+      }
     }
-    if ( visited ) this.#drawVisitedBadge(c.addChild(new PIXI.Graphics()), r);
+    else {
+      const bare = shape === "none";
+      const glyph = makeGlyph(m.glyph || DEFAULT_GLYPH, r * (bare ? 1.8 : 1.05), bare ? m.color : "#ffffff", { stroke: bare });
+      if ( glyph ) {
+        glyph.position.set(cx, cy);
+        c.addChild(glyph);
+      }
+    }
+
+    const badge = badgeOf(m);
+    if ( badge ) {
+      const b = c.addChild(makeBadge(badge, r));
+      b?.position.set(cx - (r * 0.78), cy - (r * 0.78));
+    }
+    if ( visited ) drawVisitedBadge(c.addChild(new PIXI.Graphics()), cx + (r * 0.78), cy - (r * 0.78), r);
     if ( m.name ) {
-      const text = c.addChild(this.#makeText(m.name, m.fontSize, m.textColor));
-      text.anchor.set(0.5, 0);
-      text.position.set(0, r + 4);
+      const label = c.addChild(makeNameLabel(m.name, m));
+      label.position.set(0, geo.bottom + 4);
     }
-    c.hitArea = new PIXI.Circle(0, 0, r);
+    c.hitArea = geo.hit;
     return c;
   }
 
-  /** Small green check badge at the top right of a visited pin. */
-  #drawVisitedBadge(g, r) {
-    const br = Math.max(6, r * 0.4);
-    const bx = r * 0.72, by = -r * 0.72;
-    g.lineStyle(Math.max(1.5, br * 0.22), 0xFFFFFF, 1).beginFill(0x2e9d57, 1).drawCircle(bx, by, br).endFill();
-    g.lineStyle(Math.max(1.5, br * 0.28), 0xFFFFFF, 1)
-      .moveTo(bx - (br * 0.45), by + (br * 0.02))
-      .lineTo(bx - (br * 0.1), by + (br * 0.38))
-      .lineTo(bx + (br * 0.48), by - (br * 0.35));
-  }
-
-  #buildArea(m) {
+  #buildArea(m, { rumor = false, name = m.name } = {}) {
     const c = new PIXI.Container();
-    const color = colorToInt(m.color);
-    const g = c.addChild(new PIXI.Graphics());
-    g.lineStyle(Math.max(2, m.fontSize / 8), color, 0.9)
-      .beginFill(color, m.fillAlpha ?? 0.2)
-      .drawPolygon(m.points)
-      .endFill();
-    if ( m.name ) {
+    drawArea(c, m.points, m, { rumor });
+    if ( name ) {
       const center = polygonCenter(m.points);
-      const text = c.addChild(this.#makeText(m.name, m.fontSize, m.textColor));
-      text.anchor.set(0.5);
-      text.position.set(center.x, center.y);
+      const label = c.addChild(makeNameLabel(rumor ? `${name} ?` : name, m, { anchorY: 0.5, italic: rumor }));
+      label.position.set(center.x, center.y);
     }
     c.hitArea = new PIXI.Polygon(m.points);
     return c;
   }
 
-  #buildLabel(m) {
-    const text = this.#makeText(m.name, m.fontSize, m.textColor);
-    text.anchor.set(0.5);
-    text.position.set(m.x, m.y);
-    text.angle = m.rotation ?? 0;
-    return text;
+  #buildLabel(m, text, { italic = false } = {}) {
+    if ( m.points?.length >= 4 ) return makeCurvedText(text, m.points, m, { italic });
+    const label = makeNameLabel(text, { ...m, letterSpacing: m.letterSpacing }, { anchorY: 0.5, italic });
+    if ( m.labelStyle !== "banner" ) {
+      // Plain labels honour letter spacing
+      label.removeChildren().forEach(ch => ch.destroy());
+      const txt = label.addChild(makeText(text, m.fontSize, m.textColor, { italic, font: m.font, letterSpacing: Number(m.letterSpacing) || 0 }));
+      txt.anchor.set(0.5);
+    }
+    label.position.set(m.x, m.y);
+    label.angle = m.rotation ?? 0;
+    return label;
+  }
+
+  #buildRoute(m, { rumor = false, name = m.name } = {}) {
+    const c = new PIXI.Container();
+    const pts = m.points;
+    const color = colorToInt(m.color);
+    const w = Number(m.lineWidth) || 4;
+    const g = c.addChild(new PIXI.Graphics());
+    const style = rumor ? "dashed" : (m.lineStyle ?? "dashed");
+    if ( style === "dotted" ) dottedLine(g, pts, w * 0.6, w * 2.4, color, 0.95);
+    else {
+      g.lineStyle({ width: w, color, alpha: rumor ? 0.55 : 0.95, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
+      if ( style === "dashed" ) dashedLine(g, pts, w * 3, w * 2, { closed: false });
+      else solidLine(g, pts);
+    }
+    // End points
+    g.lineStyle(Math.max(1, w * 0.4), 0xFFFFFF, 0.9).beginFill(color, 1);
+    g.drawCircle(pts[0], pts[1], w * 1.1).drawCircle(pts.at(-2), pts.at(-1), w * 1.1).endFill();
+
+    // Caption along the middle of the route
+    let caption = rumor ? `${name} ?` : (name ?? "");
+    if ( !rumor && (m.showTravel !== false) ) {
+      const stats = routeStats(m);
+      const fmt = new Intl.NumberFormat(game.i18n.lang, { maximumFractionDigits: stats.distance < 10 ? 1 : 0 });
+      const parts = [`${fmt.format(stats.distance)} ${stats.units}`.trim()];
+      if ( stats.days !== null ) {
+        const days = new Intl.NumberFormat(game.i18n.lang, { maximumFractionDigits: 1 }).format(stats.days);
+        parts.push(t(stats.days === 1 ? "Route.Day" : "Route.Days", { days }));
+      }
+      caption = [caption, parts.join(" · ")].filter(Boolean).join(" · ");
+    }
+    if ( caption ) {
+      const mid = pointAlong(pts, polylineLength(pts) / 2);
+      let angle = mid.angle;
+      if ( Math.abs(angle) > Math.PI / 2 ) angle += Math.PI;
+      const label = c.addChild(makeText(caption, m.fontSize, m.textColor, { italic: rumor, font: m.font }));
+      label.anchor.set(0.5, 1);
+      label.rotation = angle;
+      const off = w + 4;
+      label.position.set(mid.x + (Math.sin(angle) * off), mid.y - (Math.cos(angle) * off));
+    }
+    c.hitArea = new PolylineHitArea(pts, Math.max(w * 2, 12));
+    return c;
   }
 
   /** The vague version players see of a rumored marker. */
@@ -271,66 +306,91 @@ export class AtlasMarkerLayer extends BaseLayer {
     const color = colorToInt(m.color);
     const dash = Math.max(6, m.fontSize * 0.6);
 
-    if ( m.type === "pin" ) {
-      const fuzzy = isFuzzy(m);
-      const c = new PIXI.Container();
-      c.position.set(fuzzy ? m.rumorX : m.x, fuzzy ? m.rumorY : m.y);
-      const r = m.iconSize / 2;
-      const g = c.addChild(new PIXI.Graphics());
-      if ( fuzzy ) {
-        const R = Number(m.rumorRadius) || (r * 4);
-        g.beginFill(color, 0.08).drawCircle(0, 0, R).endFill();
-        g.lineStyle(Math.max(2, r * 0.08), color, 0.7);
-        dashedPolygon(g, circlePoints(0, 0, R), dash, dash * 0.8);
+    switch ( m.type ) {
+      case "pin": {
+        const fuzzy = isFuzzy(m);
+        const c = new PIXI.Container();
+        c.position.set(fuzzy ? m.rumorX : m.x, fuzzy ? m.rumorY : m.y);
+        const r = m.iconSize / 2;
+        const g = c.addChild(new PIXI.Graphics());
+        if ( fuzzy ) {
+          const R = Number(m.rumorRadius) || (r * 4);
+          g.beginFill(color, 0.08).drawCircle(0, 0, R).endFill();
+          g.lineStyle(Math.max(2, r * 0.08), color, 0.7);
+          dashedLine(g, circlePoints(0, 0, R), dash, dash * 0.8);
+        }
+        g.lineStyle(Math.max(2, r * 0.1), 0xFFFFFF, 0.8).beginFill(color, 0.55).drawCircle(0, 0, r * 0.8).endFill();
+        const q = c.addChild(makeText("?", r * 1.1, "#ffffff"));
+        q.anchor.set(0.5);
+        const label = c.addChild(makeNameLabel(name, m, { italic: true }));
+        label.position.set(0, (r * 0.8) + 4);
+        label.alpha = 0.85;
+        c.hitArea = new PIXI.Circle(0, 0, r);
+        return c;
       }
-      g.lineStyle(Math.max(2, r * 0.1), 0xFFFFFF, 0.8).beginFill(color, 0.55).drawCircle(0, 0, r * 0.8).endFill();
-      const q = c.addChild(this.#makeText("?", r * 1.1, "#ffffff"));
-      q.anchor.set(0.5);
-      const text = c.addChild(this.#makeText(name, m.fontSize, m.textColor, { italic: true }));
-      text.anchor.set(0.5, 0);
-      text.position.set(0, (r * 0.8) + 4);
-      text.alpha = 0.85;
-      c.hitArea = new PIXI.Circle(0, 0, r);
-      return c;
+      case "area":
+        return (m.points?.length >= 6) ? this.#buildArea(m, { rumor: true, name }) : null;
+      case "route":
+        return (m.points?.length >= 4) ? this.#buildRoute(m, { rumor: true, name }) : null;
+      case "label": {
+        const label = this.#buildLabel(m, `${name} ?`, { italic: true });
+        label.alpha = 0.75;
+        return label;
+      }
     }
+    return null;
+  }
 
-    if ( m.type === "area" ) {
-      if ( !(m.points?.length >= 6) ) return null;
-      const c = new PIXI.Container();
-      const g = c.addChild(new PIXI.Graphics());
-      g.beginFill(color, (m.fillAlpha ?? 0.2) * 0.35).drawPolygon(m.points).endFill();
-      g.lineStyle(Math.max(2, m.fontSize / 8), color, 0.7);
-      dashedPolygon(g, m.points, dash, dash * 0.8);
-      const center = polygonCenter(m.points);
-      const text = c.addChild(this.#makeText(`${name} ?`, m.fontSize, m.textColor, { italic: true }));
-      text.anchor.set(0.5);
-      text.position.set(center.x, center.y);
-      c.hitArea = new PIXI.Polygon(m.points);
-      return c;
+  /* -------------------------------------------- */
+  /*  Visibility: detail tiers + category filter  */
+  /* -------------------------------------------- */
+
+  /** Highest detail tier visible at the current zoom. */
+  #maxTier() {
+    const s = canvas.stage.scale.x / (Number(setting("lodScale")) || 1);
+    if ( s >= 0.8 ) return 4;
+    if ( s >= 0.5 ) return 3;
+    if ( s >= 0.3 ) return 2;
+    return 1;
+  }
+
+  /** Show or hide markers by zoom level and the viewer's hidden categories. Cheap; runs on every zoom. */
+  updateVisibility() {
+    if ( !this.pins ) return;
+    const editing = game.user.isGM && this.active;
+    const lod = setting("lodEnabled");
+    const maxTier = this.#maxTier();
+    const hidden = new Set(setting("hiddenCategories") ?? []);
+    for ( const container of this.#containers ) {
+      for ( const obj of container.children ) {
+        const m = obj.marker;
+        if ( !m ) continue;
+        let shown = true;
+        if ( !editing ) {
+          if ( m.category && hidden.has(m.category.trim()) ) shown = false;
+          else if ( lod && !isOwnNote(m) && (tierOf(m) > maxTier) ) shown = false;
+        }
+        obj.visible = shown;
+      }
     }
-
-    const text = this.#makeText(`${name} ?`, m.fontSize, m.textColor, { italic: true });
-    text.anchor.set(0.5);
-    text.position.set(m.x, m.y);
-    text.angle = m.rotation ?? 0;
-    text.alpha = 0.75;
-    return text;
   }
 
   /**
    * Who can click what:
-   * - Pins: always (hover + click for info), on every layer.
-   * - Areas and labels: only with this layer active, and for the GM only with the
-   *   select tool, so new pins/labels/areas can be placed on top of an existing area.
+   * - Pins: always (hover + click for info), on every layer, except while drawing a polyline.
+   * - Areas, labels, routes: only with this layer active and the select tool, so new markers
+   *   can be placed on top of them.
    */
   applyInteractivity() {
     if ( !this.pins ) return;
-    const creating = game.user.isGM && ["pin", "area", "label"].includes(this.currentTool);
+    const tool = this.currentTool;
+    const creating = this.active && CREATE_TOOLS.includes(tool);
+    const polyline = this.active && (tool in POLY_TOOLS);
     for ( const pin of this.pins.children ) {
-      pin.eventMode = (pin.atlasPassive || (creating && this.active && (this.currentTool === "area"))) ? "none" : "static";
+      pin.eventMode = (pin.atlasPassive || polyline) ? "none" : "static";
       pin.cursor = "pointer";
     }
-    for ( const obj of [...this.areas.children, ...this.labels.children] ) {
+    for ( const obj of [...this.areas.children, ...this.labels.children, ...this.routes.children] ) {
       obj.eventMode = (!obj.atlasPassive && this.active && !creating) ? "static" : "none";
       obj.cursor = "pointer";
     }
@@ -385,27 +445,26 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   /* -------------------------------------------- */
-  /*  Tooltip                                     */
+  /*  Hover card                                  */
   /* -------------------------------------------- */
 
   #showTooltip(event, marker) {
     if ( this.#drag || this.#drawing ) return;
     this.#tooltip ??= document.body.appendChild(Object.assign(document.createElement("div"), { id: "atlas-markers-tooltip" }));
-    const name = document.createElement("strong");
-    name.textContent = viewName(marker);
-    const hint = document.createElement("small");
-    hint.textContent = game.user.isGM
-      ? `${t(`States.${stateOf(marker)}`)} · ${t("ClickHintGM")}`
-      : t("ClickHint");
-    this.#tooltip.replaceChildren(name, hint);
+    this.#tooltip.innerHTML = hoverCardHTML(marker);
     this.#tooltip.classList.add("active");
     this.#moveTooltip(event);
   }
 
   #moveTooltip(event) {
-    if ( !this.#tooltip ) return;
-    this.#tooltip.style.left = `${event.clientX + 16}px`;
-    this.#tooltip.style.top = `${event.clientY + 16}px`;
+    const tip = this.#tooltip;
+    if ( !tip?.classList.contains("active") ) return;
+    const { width, height } = tip.getBoundingClientRect();
+    let x = event.clientX + 18, y = event.clientY + 18;
+    if ( x + width > window.innerWidth - 8 ) x = event.clientX - width - 18;
+    if ( y + height > window.innerHeight - 8 ) y = event.clientY - height - 18;
+    tip.style.left = `${Math.max(8, x)}px`;
+    tip.style.top = `${Math.max(8, y)}px`;
   }
 
   #hideTooltip() {
@@ -424,12 +483,12 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   #onMarkerPointerDown(event, obj) {
-    if ( this.#drawing ) return; // let the click fall through to place a polygon point
+    if ( this.#drawing ) return; // let the click fall through to place a point
     const marker = obj.marker;
 
-    // GM right-click: quick discovery menu
+    // GM right-click: quick discovery menu (player notes have no discovery state)
     if ( event.button === 2 ) {
-      if ( !game.user.isGM ) return;
+      if ( !game.user.isGM || marker.owner ) return;
       event.stopPropagation();
       this.#hideTooltip();
       return showStateMenu(marker, event.clientX, event.clientY);
@@ -437,10 +496,14 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( event.button !== 0 ) return;
     event.stopPropagation();
     this.#hideTooltip();
-    const canEdit = game.user.isGM && this.active;
+    const canEdit = this.active && (game.user.isGM || isOwnNote(marker));
     if ( canEdit && (this.currentTool === "select") ) return this.#startDrag(event, obj);
-    if ( canEdit ) return editMarker(marker);
+    if ( canEdit ) return this.#openEditor(marker);
     return showMarkerInfo(marker);
+  }
+
+  #openEditor(marker) {
+    return marker.owner ? editNote(marker) : editMarker(marker);
   }
 
   #startDrag(event, obj) {
@@ -470,15 +533,16 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#endDrag();
     if ( !drag || drag.obj.destroyed ) return;
     const marker = drag.obj.marker;
-    if ( !drag.moved ) return editMarker(marker);
+    if ( !drag.moved ) return this.#openEditor(marker);
     const { dx, dy } = drag.delta;
     const updated = foundry.utils.deepClone(marker);
-    updated.x += dx;
-    updated.y += dy;
-    if ( updated.points?.length ) updated.points = updated.points.map((v, i) => v + (i % 2 === 0 ? dx : dy));
+    updated.x = Math.round(updated.x + dx);
+    updated.y = Math.round(updated.y + dy);
+    if ( updated.points?.length ) updated.points = updated.points.map((v, i) => Math.round(v + (i % 2 === 0 ? dx : dy)));
     // The rumor circle travels with the marker
     if ( Number.isFinite(updated.rumorX) ) { updated.rumorX += dx; updated.rumorY += dy; }
-    await saveMarker(updated);
+    if ( updated.owner && !game.user.isGM ) await saveNote(updated);
+    else await saveMarker(updated);
   };
 
   #endDrag() {
@@ -488,48 +552,51 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   /* -------------------------------------------- */
-  /*  Creating markers (GM tools)                 */
+  /*  Creating markers                            */
   /* -------------------------------------------- */
 
   _onClickLeft(event) {
-    if ( !game.user.isGM ) return;
+    const tool = this.currentTool;
     const origin = event.interactionData?.origin ?? event.getLocalPosition(canvas.stage);
     const pos = { x: Math.round(origin.x), y: Math.round(origin.y) };
-    switch ( this.currentTool ) {
-      case "pin":
-      case "label":
-        return editMarker(createMarkerData(this.currentTool, pos), { isNew: true });
-      case "area":
-        return this.#addPoint(pos);
+    if ( tool === "note" ) {
+      if ( !game.user.isGM && !setting("allowPlayerNotes") ) return;
+      return editNote(createNoteData(pos), { isNew: true });
     }
+    if ( !game.user.isGM ) return;
+    if ( (tool === "pin") || (tool === "label") ) return editMarker(createMarkerData(tool, pos), { isNew: true });
+    if ( tool in POLY_TOOLS ) return this.#addPoint(tool, pos);
   }
 
   _onClickLeft2(event) {
-    if ( this.#drawing ) this.#finishArea();
+    if ( this.#drawing ) this.#finishDrawing();
   }
 
   _onClickRight(event) {
     if ( this.#drawing ) this.#removeLastPoint();
   }
 
-  #addPoint(pos) {
+  #addPoint(mode, pos) {
+    if ( this.#drawing && (this.#drawing.mode !== mode) ) this.cancelDrawing();
     if ( !this.#drawing ) {
-      this.#drawing = [];
+      this.#drawing = { mode, pts: [] };
       window.addEventListener("pointermove", this.#onDrawMove);
       window.addEventListener("keydown", this.#onDrawKey, { capture: true });
-      ui.notifications.info(t("Notify.AreaHint"));
+      ui.notifications.info(t(mode === "area" ? "Notify.AreaHint" : "Notify.LineHint"));
     }
-    const pts = this.#drawing;
-    // Clicking near the first point closes the polygon
+    const { pts } = this.#drawing;
+    // Clicking near the first point closes an area
     const closeDist = 12 / canvas.stage.scale.x;
-    if ( (pts.length >= 6) && (Math.hypot(pos.x - pts[0], pos.y - pts[1]) < closeDist) ) return this.#finishArea();
+    if ( POLY_TOOLS[mode].closed && (pts.length >= 6) && (Math.hypot(pos.x - pts[0], pos.y - pts[1]) < closeDist) ) {
+      return this.#finishDrawing();
+    }
     pts.push(pos.x, pos.y);
     this.#drawPreview(pos);
   }
 
   #removeLastPoint() {
-    this.#drawing.splice(-2, 2);
-    if ( !this.#drawing.length ) return this.cancelDrawing();
+    this.#drawing.pts.splice(-2, 2);
+    if ( !this.#drawing.pts.length ) return this.cancelDrawing();
     this.#drawPreview(canvas.mousePosition);
   }
 
@@ -540,7 +607,7 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   #onDrawKey = event => {
     if ( !this.#drawing ) return;
-    const handled = { Escape: () => this.cancelDrawing(), Enter: () => this.#finishArea(), Backspace: () => this.#removeLastPoint() }[event.key];
+    const handled = { Escape: () => this.cancelDrawing(), Enter: () => this.#finishDrawing(), Backspace: () => this.#removeLastPoint() }[event.key];
     if ( !handled ) return;
     if ( document.activeElement?.matches("input, textarea, [contenteditable]") ) return;
     event.preventDefault();
@@ -550,34 +617,45 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   #drawPreview(cursor) {
     const g = this.preview;
-    const pts = this.#drawing;
-    if ( !g || !pts ) return;
+    if ( !g || !this.#drawing ) return;
+    const { mode, pts } = this.#drawing;
+    const closed = POLY_TOOLS[mode].closed;
     const scale = canvas.stage.scale.x;
+    const all = cursor ? [...pts, cursor.x, cursor.y] : pts;
     g.clear();
-    g.lineStyle(2 / scale, 0xFFAA00, 1).beginFill(0xFFAA00, 0.15);
-    g.moveTo(pts[0], pts[1]);
-    for ( let i = 2; i < pts.length; i += 2 ) g.lineTo(pts[i], pts[i + 1]);
-    if ( cursor ) g.lineTo(cursor.x, cursor.y);
-    g.closePath().endFill();
+    g.lineStyle(2 / scale, 0xFFAA00, 1);
+    if ( closed ) {
+      g.beginFill(0xFFAA00, 0.15);
+      solidLine(g, all);
+      g.closePath().endFill();
+    }
+    else solidLine(g, all);
     g.lineStyle(0);
     for ( let i = 0; i < pts.length; i += 2 ) {
       g.beginFill(i === 0 ? 0x00DD55 : 0xFFAA00, 1).drawCircle(pts[i], pts[i + 1], (i === 0 ? 7 : 5) / scale).endFill();
     }
   }
 
-  #finishArea() {
-    const pts = this.#drawing;
-    if ( !pts ) return;
+  #finishDrawing() {
+    const drawing = this.#drawing;
+    if ( !drawing ) return;
+    const { mode, pts } = drawing;
     // A double-click may leave a duplicate trailing point
     while ( (pts.length >= 4) && (Math.hypot(pts.at(-2) - pts.at(-4), pts.at(-1) - pts.at(-3)) < 2) ) pts.splice(-2, 2);
-    if ( pts.length < 6 ) {
-      ui.notifications.warn(t("Notify.AreaTooFew"));
+    const { min } = POLY_TOOLS[mode];
+    if ( pts.length < min * 2 ) {
+      ui.notifications.warn(t(mode === "area" ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
       return;
     }
-    const points = [...pts];
+    const points = pts.map(Math.round);
     this.cancelDrawing();
-    const center = polygonCenter(points);
-    editMarker(createMarkerData("area", { points, x: Math.round(center.x), y: Math.round(center.y) }), { isNew: true });
+    if ( mode === "area" ) {
+      const center = polygonCenter(points);
+      return editMarker(createMarkerData("area", { points, x: Math.round(center.x), y: Math.round(center.y) }), { isNew: true });
+    }
+    const mid = pointAlong(points, polylineLength(points) / 2);
+    const type = mode === "curve" ? "label" : "route";
+    return editMarker(createMarkerData(type, { points, x: Math.round(mid.x), y: Math.round(mid.y) }), { isNew: true });
   }
 
   cancelDrawing() {

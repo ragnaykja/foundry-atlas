@@ -4,38 +4,49 @@ Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sof
 
 ## Funktionen
 
-**Spielleitung** (Szenensteuerung → *Kartenmarker*):
+**Werkzeuge der Spielleitung** (Szenensteuerung → *Kartenmarker*):
 
 | Werkzeug | Bedienung |
 |---|---|
-| Auswählen / Verschieben | Marker anklicken → bearbeiten · ziehen → verschieben (Gebiete werden komplett verschoben) |
-| Ort (Pin) | Auf die Karte klicken → Name, Symbol, Farbe, Beschreibung, Journal |
-| Gebiet (Polygon) | Punkte klicken · Doppelklick / Enter / Klick auf den ersten Punkt schließt · Rechtsklick / Backspace entfernt den letzten Punkt · Esc bricht ab |
-| Beschriftung | Auf die Karte klicken → freier Text mit Größe, Farbe, Drehung (z. B. für Flüsse oder Gebirge) |
-| Markerliste | Alle Marker der Szene, durchsuchbar; Klick schwenkt hin und pingt |
+| Auswählen / Verschieben | Marker anklicken → bearbeiten · ziehen → verschieben |
+| Ort (Pin) | Auf die Karte klicken → Name, Symbol, Form, Abzeichen, Beschreibung, Verknüpfungen |
+| Gebiet (Polygon) | Punkte klicken · Doppelklick / Enter / Klick auf den ersten Punkt schließt |
+| Route | Punkte klicken · Doppelklick / Enter beendet · zeigt Entfernung und Reisezeit |
+| Beschriftung | Klick → gerader Text mit Schriftart, Banner, Drehung |
+| Bogen-Beschriftung | Linie klicken → Text folgt der Linie (Flüsse, Gebirgsketten) |
+| Legende & Markerliste | Kategorien ein-/ausblenden, suchen, Klick schwenkt hin |
 
-- Gebiete und Beschriftungen fangen nur im Auswahl-Werkzeug Klicks ab. Mit den Zeichen-Werkzeugen kannst du direkt auf ein Gebiet klicken, um dort etwas zu setzen.
-- Neue Marker übernehmen den zuletzt benutzten Stil des gleichen Typs.
-- Journal oder Journalseite in das Feld *Verknüpftes Journal* ziehen.
+Beim Zeichnen gilt: Rechtsklick / Backspace entfernt den letzten Punkt, Esc bricht ab. Mit den Zeichen-Werkzeugen kannst du direkt auf Gebiete klicken, um dort etwas zu setzen.
 
-**Entdeckung:** Jeder Marker hat einen Wissensstand:
+### Kartografen-Optik
+- **Symbolsatz:** 44 einheitliche Symbole (Burg, Stadt, Taverne, Hafen, Höhle, Drache …) oder ein eigenes Bild.
+- **Formen:** Kreis, Stecknadel, Wappenschild, Raute, Quadrat oder nur Symbol.
+- **Abzeichen:** Auftrag (!), Gefahr, Handel, Info, Besonders. Bei offenen Aufträgen erscheint das „!“ automatisch.
+- **Gebietsstile:** Territorium mit weichem Rand, schraffiert, gestrichelte Grenze oder Fläche.
+- **Beschriftungen:** jede Foundry-Schriftart, Zeichenabstand, Banner-Stil, Text entlang einer Kurve.
+- **Detailstufen:** Stufe 1 (Reiche) ist immer sichtbar, Stufe 2–4 erscheinen erst beim Hineinzoomen. In der Kartenmarker-Ebene sieht die Spielleitung immer alles.
+- **Legende:** Kategorien (z. B. „Königreich Arden“, „Tavernen“) erscheinen in der Legende. Jeder Spieler kann sie für sich ein- und ausblenden.
+
+### Marker als Knotenpunkt
+- **Hover-Karte** mit Bild, Kurztext, offenen Aufträgen, Personen und verknüpfter Szene.
+- **Szene verknüpfen:** Im Info-Fenster „Szene ansehen“ oder (GM) „Für alle aktivieren“, z. B. von der Regionskarte direkt in die Stadtkarte.
+- **Personen vor Ort:** Akteure in den Marker ziehen. Spieler sehen nur Akteure, auf die sie Zugriff haben.
+- **Aufträge:** offen / erledigt / gescheitert, optional geheim.
+- **Routen** mit Entfernung aus dem Szenenraster und Reisezeit (Strecke pro Tag in den Einstellungen).
+- **Spieler-Notizen:** Spieler setzen eigene Pins, privat oder für die Gruppe, und können sie verschieben. Gespeichert wird über eine Spielleitung, die online ist.
+
+### Entdeckung
+Jeder Marker hat einen Wissensstand:
 
 | Stand | Spieler sehen |
 |---|---|
 | Unbekannt | nichts |
-| Gerücht | nur den Gerücht-Titel und -Text, gestrichelt und kursiv. Pins optional als Kreis um eine ungefähre Lage statt am echten Ort |
+| Gerücht | nur Gerücht-Titel und -Text, gestrichelt und kursiv. Pins optional als Kreis um eine ungefähre Lage |
 | Bekannt | den normalen Marker |
 | Besucht | den Marker mit grünem Häkchen |
 
 - Rechtsklick auf einen Marker (als GM, auf jeder Ebene) öffnet das Schnellmenü zum Aufdecken. In der Markerliste geht das über das Status-Symbol.
-- Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner („Neuer Ort entdeckt“), und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich in den Moduleinstellungen zuschalten.
-- In den Einstellungen legst du fest, mit welchem Stand neue Marker entstehen. „Unbekannt“ eignet sich, um eine Karte vorzubereiten.
-
-**Spieler**
-- Sehen alle sichtbaren Pins, Gebiete und Beschriftungen auf jeder Ebene.
-- Hover über einen Pin zeigt den Namen. Ein Klick öffnet Beschreibung und Journal-Link (nur wenn sie das Journal sehen dürfen).
-- Gebiete und Beschriftungen sind anklickbar, wenn die Ebene *Kartenmarker* aktiv ist. So blockieren sie sonst keine Token.
-- Markerliste über die Szenensteuerung.
+- Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
 
 ## Installation
 
