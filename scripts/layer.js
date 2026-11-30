@@ -65,9 +65,19 @@ export class AtlasMarkerLayer extends BaseLayer {
     const key = `${this.active}|${this.currentTool}`;
     if ( key === this.#interactionKey ) return;
     if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
+    if ( !this.active || (this.currentTool !== "select") ) this.deselect();
     this.applyInteractivity();
     this.updateVisibility();
   };
+
+  /** Marker whose points are being edited (routes, areas, curved labels). */
+  #selectedId = null;
+
+  /** Active drag of a single point: {marker, pts, index}. */
+  #vertexDrag = null;
+
+  /** Show the "how to edit points" hint only once per session. */
+  #vertexHintShown = false;
 
   get currentTool() {
     return ui.controls?.tool?.name ?? ui.controls?.activeTool;
@@ -93,6 +103,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.pins = this.addChild(new PIXI.Container());
     this.fx = this.addChild(new PIXI.Container());
     this.preview = this.addChild(new PIXI.Graphics());
+    this.handles = this.addChild(new PIXI.Container());
+    this.#selectedId = null;
     this.interactiveChildren = true;
     this.#interactionKey = null;
     canvas.app.ticker.add(this.#watchTool);
@@ -103,10 +115,12 @@ export class AtlasMarkerLayer extends BaseLayer {
     canvas.app?.ticker.remove(this.#watchTool);
     this.cancelDrawing();
     this.#endDrag();
+    this.#endVertexDrag();
+    this.#selectedId = null;
     this.#hideTooltip();
     this.#stopAnimations();
     this.#markers.clear();
-    this.areas = this.routes = this.labels = this.pins = this.fx = this.preview = null;
+    this.areas = this.routes = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
 
@@ -119,6 +133,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     // Keep children interactive so pins can be hovered and clicked from any layer.
     this.interactiveChildren = true;
     this.cancelDrawing();
+    this.deselect();
     this.applyInteractivity();
     this.updateVisibility();
   }
@@ -165,6 +180,167 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.pins.children.sort((a, b) => a.y - b.y);
     this.applyInteractivity();
     this.updateVisibility();
+    // Keep the selection (and its handles) across saves
+    if ( !this.#vertexDrag ) this.#drawHandles();
+  }
+
+  /* -------------------------------------------- */
+  /*  Point editing (routes, areas, curved labels)  */
+  /* -------------------------------------------- */
+
+  /** Whether a marker has editable points. */
+  #hasPoints(m) {
+    return !!m && (["route", "area"].includes(m.type) || ((m.type === "label") && (m.points?.length >= 4)))
+      && (m.points?.length >= 4);
+  }
+
+  #minPoints(m) {
+    return m.type === "area" ? 3 : 2;
+  }
+
+  get selectedMarker() {
+    return this.#selectedId ? this.#markers.get(this.#selectedId) : null;
+  }
+
+  select(id) {
+    this.#selectedId = id;
+    this.#drawHandles();
+    if ( !this.#vertexHintShown ) {
+      this.#vertexHintShown = true;
+      ui.notifications.info(t("Notify.VertexHint"));
+    }
+  }
+
+  deselect() {
+    if ( !this.#selectedId ) return;
+    this.#selectedId = null;
+    this.#drawHandles();
+  }
+
+  /**
+   * Draw the handles of the selected marker: a big handle per point, a small one in the
+   * middle of each edge (drag it to insert a point). Optional `pts` draws a temporary state while dragging.
+   */
+  #drawHandles(pts) {
+    const c = this.handles;
+    if ( !c ) return;
+    for ( const child of c.removeChildren() ) child.destroy({ children: true });
+    const m = this.selectedMarker;
+    if ( !m || !game.user.isGM || !this.active || !this.#hasPoints(m) ) {
+      if ( this.#selectedId && !m ) this.#selectedId = null;
+      return;
+    }
+    pts ??= m.points;
+    const closed = m.type === "area";
+    const n = pts.length / 2;
+
+    // Outline of the selected shape (1px, independent of zoom)
+    const outline = c.addChild(new PIXI.Graphics());
+    outline.eventMode = "none";
+    outline.lineStyle({ width: 1, color: 0xFFAA00, alpha: 1, native: true });
+    solidLine(outline, pts);
+    if ( closed ) outline.lineTo(pts[0], pts[1]);
+
+    const makeHandle = (x, y, { mid = false } = {}) => {
+      const h = c.addChild(new PIXI.Graphics());
+      if ( mid ) {
+        h.lineStyle(1.5, 0x222222, 0.8).beginFill(0xFFFFFF, 0.6).drawCircle(0, 0, 5).endFill();
+        h.lineStyle(1.5, 0x222222, 0.9).moveTo(-2.5, 0).lineTo(2.5, 0).moveTo(0, -2.5).lineTo(0, 2.5);
+      }
+      else h.lineStyle(2, 0x222222, 1).beginFill(0xFFAA00, 1).drawCircle(0, 0, 7).endFill();
+      h.position.set(x, y);
+      h.hitArea = new PIXI.Circle(0, 0, mid ? 8 : 10);
+      h.eventMode = "static";
+      h.cursor = mid ? "copy" : "move";
+      h.atlasHandle = true;
+      return h;
+    };
+
+    // Midpoints first, so point handles sit on top
+    const edges = closed ? n : n - 1;
+    for ( let i = 0; i < edges; i++ ) {
+      const j = (i + 1) % n;
+      const h = makeHandle((pts[i * 2] + pts[j * 2]) / 2, (pts[(i * 2) + 1] + pts[(j * 2) + 1]) / 2, { mid: true });
+      h.on("pointerdown", ev => this.#onHandleDown(ev, i + 1, true));
+    }
+    for ( let i = 0; i < n; i++ ) {
+      const h = makeHandle(pts[i * 2], pts[(i * 2) + 1]);
+      h.on("pointerdown", ev => this.#onHandleDown(ev, i, false));
+    }
+    this.#scaleHandles();
+  }
+
+  /** Keep handles the same size on screen at every zoom level. */
+  #scaleHandles() {
+    const s = 1 / (canvas.stage?.scale.x || 1);
+    for ( const h of this.handles?.children ?? [] ) if ( h.atlasHandle ) h.scale.set(s);
+  }
+
+  #onHandleDown(event, index, insert) {
+    event.stopPropagation();
+    this.#hideTooltip();
+    const m = this.selectedMarker;
+    if ( !m ) return;
+    const pts = [...m.points];
+
+    // Right-click on a point removes it
+    if ( event.button === 2 ) {
+      if ( insert ) return;
+      if ( pts.length / 2 <= this.#minPoints(m) ) return ui.notifications.warn(t(m.type === "area" ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
+      pts.splice(index * 2, 2);
+      return this.#savePoints(m, pts);
+    }
+    if ( event.button !== 0 ) return;
+
+    if ( insert ) {
+      const n = pts.length / 2;
+      const a = index - 1, b = index % n;
+      pts.splice(index * 2, 0, (pts[a * 2] + pts[b * 2]) / 2, (pts[(a * 2) + 1] + pts[(b * 2) + 1]) / 2);
+    }
+    this.#vertexDrag = { marker: m, pts, index, insert, moved: false };
+    // Fade the real shape while its preview is dragged
+    for ( const obj of this.#objectsOf(m) ) obj.alpha *= 0.35;
+    window.addEventListener("pointermove", this.#onVertexMove);
+    window.addEventListener("pointerup", this.#onVertexUp);
+  }
+
+  #objectsOf(m) {
+    return this.#containers.flatMap(c => c.children).filter(obj => obj.marker?.id === m.id);
+  }
+
+  #onVertexMove = event => {
+    const drag = this.#vertexDrag;
+    if ( !drag ) return;
+    const p = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+    drag.pts[drag.index * 2] = Math.round(p.x);
+    drag.pts[(drag.index * 2) + 1] = Math.round(p.y);
+    drag.moved = true;
+    this.#drawHandles(drag.pts);
+  };
+
+  #onVertexUp = async () => {
+    const drag = this.#vertexDrag;
+    this.#endVertexDrag();
+    if ( !drag ) return;
+    // A plain click on a point changes nothing; a click on a "+" inserts the point
+    if ( !drag.moved && !drag.insert ) return this.refreshMarkers();
+    await this.#savePoints(drag.marker, drag.pts);
+  };
+
+  #endVertexDrag() {
+    this.#vertexDrag = null;
+    window.removeEventListener("pointermove", this.#onVertexMove);
+    window.removeEventListener("pointerup", this.#onVertexUp);
+  }
+
+  /** Save new points and move the marker's anchor along (area center / middle of the line). */
+  async #savePoints(m, pts) {
+    const updated = foundry.utils.deepClone(m);
+    updated.points = pts.map(Math.round);
+    const anchor = m.type === "area" ? polygonCenter(updated.points) : pointAlong(updated.points, polylineLength(updated.points) / 2);
+    updated.x = Math.round(anchor.x);
+    updated.y = Math.round(anchor.y);
+    await saveMarker(updated);
   }
 
   #usesImage(m) {
@@ -380,6 +556,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   /** Show or hide markers by zoom level and the viewer's hidden categories. Cheap; runs on every zoom. */
   updateVisibility() {
     if ( !this.pins ) return;
+    this.#scaleHandles();
     const editing = game.user.isGM && this.active;
     const lod = setting("lodEnabled");
     const maxTier = this.#maxTier();
@@ -550,6 +727,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     drag.moved = true;
     drag.delta = { dx, dy };
     drag.obj.position.set(drag.start.x + dx, drag.start.y + dy);
+    // Handles of the selected shape travel with it
+    if ( drag.obj.marker?.id === this.#selectedId ) this.handles?.position.set(dx, dy);
   };
 
   #onDragEnd = async () => {
@@ -557,7 +736,11 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#endDrag();
     if ( !drag || drag.obj.destroyed ) return;
     const marker = drag.obj.marker;
-    if ( !drag.moved ) return this.#openEditor(marker);
+    if ( !drag.moved ) {
+      // Shapes with points: first click selects (handles), a click on the selected shape opens its settings
+      if ( game.user.isGM && this.#hasPoints(marker) && (this.#selectedId !== marker.id) ) return this.select(marker.id);
+      return this.#openEditor(marker);
+    }
     const { dx, dy } = drag.delta;
     const updated = foundry.utils.deepClone(marker);
     updated.x = Math.round(updated.x + dx);
@@ -571,6 +754,7 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   #endDrag() {
     this.#drag = null;
+    this.handles?.position.set(0, 0);
     window.removeEventListener("pointermove", this.#onDragMove);
     window.removeEventListener("pointerup", this.#onDragEnd);
   }
@@ -583,6 +767,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     const tool = this.currentTool;
     const origin = event.interactionData?.origin ?? event.getLocalPosition(canvas.stage);
     const pos = { x: Math.round(origin.x), y: Math.round(origin.y) };
+    if ( tool === "select" ) return this.deselect(); // click on empty map
     if ( tool === "note" ) {
       if ( !game.user.isGM && !setting("allowPlayerNotes") ) return;
       return editNote(createNoteData(pos), { isNew: true });

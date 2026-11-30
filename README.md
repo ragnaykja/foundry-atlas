@@ -16,7 +16,9 @@ Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sof
 | Bogen-Beschriftung | Linie klicken → Text folgt der Linie (Flüsse, Gebirgsketten) |
 | Legende & Markerliste | Kategorien ein-/ausblenden, suchen, Klick schwenkt hin |
 
-Beim Zeichnen gilt: Rechtsklick / Backspace entfernt den letzten Punkt, Esc bricht ab. Mit den Zeichen-Werkzeugen kannst du direkt auf Gebiete klicken, um dort etwas zu setzen.
+Beim Zeichnen gilt: Rechtsklick / Backspace entfernt den letzten Punkt, Esc bricht ab.
+
+**Punkte nachträglich bearbeiten** (Routen, Gebiete, Bogen-Beschriftungen) im Auswahl-Werkzeug: Ein Klick wählt die Form aus und zeigt Griffpunkte. Punkte ziehen verschiebt sie, ein „+“ auf einer Kante ziehen fügt einen Punkt ein, Rechtsklick auf einen Punkt löscht ihn. Ein erneuter Klick auf die Form öffnet die Einstellungen, ein Klick auf die leere Karte hebt die Auswahl auf. Mit den Zeichen-Werkzeugen kannst du direkt auf Gebiete klicken, um dort etwas zu setzen.
 
 ### Kartografen-Optik
 - **Symbolsatz:** 44 einheitliche Symbole (Burg, Stadt, Taverne, Hafen, Höhle, Drache …) oder ein eigenes Bild.

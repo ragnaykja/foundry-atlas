@@ -23,7 +23,10 @@
       "3": "3 – Place",
       "4": "4 – Detail (only when zoomed in)"
     },
-    "IconTypes": { "glyph": "Icon from the set", "image": "Custom image" },
+    "IconTypes": {
+      "glyph": "Icon from the set",
+      "image": "Custom image"
+    },
     "Shapes": {
       "circle": "Circle",
       "pin": "Map pin",
@@ -46,9 +49,20 @@
       "hatched": "Hatched",
       "dashed": "Dashed border"
     },
-    "LineStyles": { "solid": "Solid", "dashed": "Dashed", "dotted": "Dotted" },
-    "LabelStyles": { "plain": "Plain", "banner": "Banner" },
-    "Quest": { "open": "Open", "done": "Done", "failed": "Failed" },
+    "LineStyles": {
+      "solid": "Solid",
+      "dashed": "Dashed",
+      "dotted": "Dotted"
+    },
+    "LabelStyles": {
+      "plain": "Plain",
+      "banner": "Banner"
+    },
+    "Quest": {
+      "open": "Open",
+      "done": "Done",
+      "failed": "Failed"
+    },
     "States": {
       "unknown": "Unknown",
       "rumor": "Rumor",
@@ -141,7 +155,8 @@
       "LineHint": "Click to place points. Double-click or Enter finishes the line. Right-click/Backspace removes the last point, Esc cancels.",
       "DeleteTitle": "Delete marker",
       "DeleteConfirm": "Really delete “{name}”?",
-      "NeedGM": "A GM must be online to save notes."
+      "NeedGM": "A GM must be online to save notes.",
+      "VertexHint": "Drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click the shape again to open its settings."
     },
     "List": {
       "Title": "Atlas",
@@ -158,13 +173,17 @@
       "Day": "{days} day",
       "Days": "{days} days"
     },
-    "Rumor": { "Default": "A rumor" },
+    "Rumor": {
+      "Default": "A rumor"
+    },
     "Reveal": {
       "rumor": "Rumor",
       "discovered": "New place discovered",
       "confirmed": "Rumor confirmed"
     },
-    "Menu": { "Announce": "Announce" },
+    "Menu": {
+      "Announce": "Announce"
+    },
     "Settings": {
       "defaultState": {
         "Name": "Discovery state of new markers",
