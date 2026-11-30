@@ -1,0 +1,63 @@
+/* Hover tooltip on the canvas */
+#atlas-markers-tooltip {
+  position: fixed;
+  z-index: 10000;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 15, 20, 0.92);
+  color: #f0f0f0;
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+#atlas-markers-tooltip.active { display: flex; }
+#atlas-markers-tooltip strong { font-size: 14px; }
+#atlas-markers-tooltip small { font-size: 11px; opacity: 0.7; }
+
+/* Config dialog */
+.atlas-markers-config .atlas-markers-form { display: flex; flex-direction: column; gap: 6px; }
+.atlas-markers-config .form-group.stacked { flex-direction: column; align-items: stretch; }
+.atlas-markers-config .form-group.stacked textarea { width: 100%; min-height: 90px; resize: vertical; }
+.atlas-markers-config .atlas-inline { flex: 0 0 auto; margin-left: 8px; }
+.atlas-markers-config input[type="color"] { flex: 0 0 48px; height: 26px; padding: 0 2px; }
+.atlas-markers-config .atlas-icon-preview {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.atlas-markers-config .atlas-browse { flex: 0 0 32px; }
+.atlas-markers-config .atlas-journal-drop { border-style: dashed; }
+
+/* Info popup */
+.atlas-markers-info .atlas-info-type {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.7;
+  margin-bottom: 6px;
+}
+.atlas-markers-info .atlas-info-description { max-height: 50vh; overflow-y: auto; line-height: 1.4; }
+
+/* Marker list */
+.atlas-markers-list .window-content { padding: 8px; }
+.atlas-markers-list .atlas-list { display: flex; flex-direction: column; gap: 6px; height: 100%; }
+.atlas-markers-list .atlas-list ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.atlas-markers-list .atlas-list-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.atlas-markers-list .atlas-list-row:hover { background: rgba(127, 127, 127, 0.15); }
+.atlas-markers-list .atlas-list-name { flex: 1; display: flex; align-items: center; gap: 8px; }
+.atlas-markers-list .atlas-list-name i:first-child { width: 16px; text-align: center; }
+.atlas-markers-list .atlas-hidden { opacity: 0.6; font-size: 11px; }
+.atlas-markers-list .atlas-list-empty { opacity: 0.7; text-align: center; }

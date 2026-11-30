@@ -1,0 +1,20 @@
+{
+  "id": "atlas-markers",
+  "title": "Atlas Markers",
+  "description": "Orte (Pins), Gebiete (Polygone) und Beschriftungen auf Karten markieren – für alle Spieler sichtbar, mit Info-Popup und Journal-Verknüpfung.",
+  "version": "0.1.0",
+  "compatibility": {
+    "minimum": "12",
+    "verified": "13"
+  },
+  "authors": [
+    { "name": "Ragnaykja", "url": "https://github.com/ragnaykja" }
+  ],
+  "url": "https://github.com/ragnaykja/foundry-atlas",
+  "esmodules": ["scripts/main.js"],
+  "styles": ["styles/atlas-markers.css"],
+  "languages": [
+    { "lang": "de", "name": "Deutsch", "path": "lang/de.json" },
+    { "lang": "en", "name": "English", "path": "lang/en.json" }
+  ]
+}

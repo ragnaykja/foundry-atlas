@@ -1,0 +1,58 @@
+{
+  "ATLAS": {
+    "Control": "Kartenmarker",
+    "Tools": {
+      "Select": "Auswählen / Verschieben",
+      "Pin": "Ort markieren (Pin)",
+      "Area": "Gebiet markieren (Polygon)",
+      "Label": "Beschriftung setzen",
+      "List": "Markerliste"
+    },
+    "Types": {
+      "pin": "Ort",
+      "area": "Gebiet",
+      "label": "Beschriftung"
+    },
+    "Config": {
+      "TitleNew": "{type} erstellen",
+      "TitleEdit": "{type} bearbeiten",
+      "Name": "Name",
+      "Hidden": "Nur für die Spielleitung sichtbar",
+      "Icon": "Symbol",
+      "IconCustom": "Eigenes Bild…",
+      "IconSize": "Symbolgröße (px)",
+      "Color": "Farbe",
+      "TextColor": "Schriftfarbe",
+      "FontSize": "Schriftgröße (px)",
+      "FillAlpha": "Deckkraft der Fläche",
+      "Rotation": "Drehung (°)",
+      "Description": "Beschreibung",
+      "DescriptionHint": "Wird beim Anklicken angezeigt. @UUID[…]-Links funktionieren.",
+      "Journal": "Verknüpftes Journal",
+      "JournalHint": "Journal oder Journalseite hierher ziehen."
+    },
+    "Buttons": {
+      "Save": "Speichern",
+      "Delete": "Löschen",
+      "Cancel": "Abbrechen",
+      "Close": "Schließen",
+      "OpenJournal": "Journal öffnen",
+      "Edit": "Bearbeiten",
+      "Browse": "Durchsuchen"
+    },
+    "Notify": {
+      "AreaTooFew": "Ein Gebiet braucht mindestens 3 Punkte.",
+      "AreaHint": "Punkte per Klick setzen. Doppelklick, Enter oder Klick auf den ersten Punkt schließt das Gebiet. Rechtsklick/Backspace entfernt den letzten Punkt, Esc bricht ab.",
+      "DeleteTitle": "Marker löschen",
+      "DeleteConfirm": "„{name}“ wirklich löschen?",
+      "NoJournalAccess": "Du hast keinen Zugriff auf dieses Journal."
+    },
+    "List": {
+      "Title": "Kartenmarker",
+      "Empty": "Keine Marker auf dieser Szene.",
+      "Search": "Suchen…"
+    },
+    "Unnamed": "(ohne Namen)",
+    "ClickHint": "Klicken für Details"
+  }
+}

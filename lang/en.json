@@ -1,0 +1,58 @@
+{
+  "ATLAS": {
+    "Control": "Map Markers",
+    "Tools": {
+      "Select": "Select / Move",
+      "Pin": "Mark a location (pin)",
+      "Area": "Mark an area (polygon)",
+      "Label": "Place a label",
+      "List": "Marker list"
+    },
+    "Types": {
+      "pin": "Location",
+      "area": "Area",
+      "label": "Label"
+    },
+    "Config": {
+      "TitleNew": "Create {type}",
+      "TitleEdit": "Edit {type}",
+      "Name": "Name",
+      "Hidden": "Visible to the GM only",
+      "Icon": "Icon",
+      "IconCustom": "Custom image…",
+      "IconSize": "Icon size (px)",
+      "Color": "Color",
+      "TextColor": "Text color",
+      "FontSize": "Font size (px)",
+      "FillAlpha": "Fill opacity",
+      "Rotation": "Rotation (°)",
+      "Description": "Description",
+      "DescriptionHint": "Shown when clicked. @UUID[…] links work.",
+      "Journal": "Linked journal",
+      "JournalHint": "Drop a journal entry or page here."
+    },
+    "Buttons": {
+      "Save": "Save",
+      "Delete": "Delete",
+      "Cancel": "Cancel",
+      "Close": "Close",
+      "OpenJournal": "Open journal",
+      "Edit": "Edit",
+      "Browse": "Browse"
+    },
+    "Notify": {
+      "AreaTooFew": "An area needs at least 3 points.",
+      "AreaHint": "Click to place points. Double-click, Enter or clicking the first point closes the area. Right-click/Backspace removes the last point, Esc cancels.",
+      "DeleteTitle": "Delete marker",
+      "DeleteConfirm": "Really delete “{name}”?",
+      "NoJournalAccess": "You don't have access to this journal."
+    },
+    "List": {
+      "Title": "Map Markers",
+      "Empty": "No markers on this scene.",
+      "Search": "Search…"
+    },
+    "Unnamed": "(unnamed)",
+    "ClickHint": "Click for details"
+  }
+}

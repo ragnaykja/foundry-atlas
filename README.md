@@ -1,0 +1,42 @@
+# Atlas Markers (Foundry VTT)
+
+Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sofort.
+
+## Funktionen
+
+**Spielleitung** (Szenensteuerung → *Kartenmarker*):
+
+| Werkzeug | Bedienung |
+|---|---|
+| Auswählen / Verschieben | Marker anklicken → bearbeiten · ziehen → verschieben (Gebiete werden komplett verschoben) |
+| Ort (Pin) | Auf die Karte klicken → Name, Symbol, Farbe, Beschreibung, Journal |
+| Gebiet (Polygon) | Punkte klicken · Doppelklick / Enter / Klick auf den ersten Punkt schließt · Rechtsklick / Backspace entfernt den letzten Punkt · Esc bricht ab |
+| Beschriftung | Auf die Karte klicken → freier Text mit Größe, Farbe, Drehung (z. B. für Flüsse oder Gebirge) |
+| Markerliste | Alle Marker der Szene, durchsuchbar; Klick schwenkt hin und pingt |
+
+- „Nur für die Spielleitung sichtbar“ blendet einen Marker für Spieler aus. Die Spielleitung sieht ihn halbtransparent.
+- Neue Marker übernehmen den zuletzt benutzten Stil des gleichen Typs.
+- Journal oder Journalseite in das Feld *Verknüpftes Journal* ziehen.
+
+**Spieler**
+- Sehen alle sichtbaren Pins, Gebiete und Beschriftungen auf jeder Ebene.
+- Hover über einen Pin zeigt den Namen. Ein Klick öffnet Beschreibung und Journal-Link (nur wenn sie das Journal sehen dürfen).
+- Gebiete und Beschriftungen sind anklickbar, wenn die Ebene *Kartenmarker* aktiv ist. So blockieren sie sonst keine Token.
+- Markerliste über die Szenensteuerung.
+
+## Installation (Entwicklung)
+
+Den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
+
+```bash
+ln -s /pfad/zu/foundry-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/atlas-markers"
+```
+
+Danach im Spiel unter *Module verwalten* aktivieren.
+
+## Technik
+
+- Gespeichert wird in `scene.flags.atlas-markers.markers` (Objekt nach ID). Änderungen synchronisieren über `updateScene`.
+- Eigene `InteractionLayer` in der Gruppe `interface`.
+- Kompatibel mit Foundry v12 und v13 (Scene-Controls in beiden Formaten).
+- Hinweis: Flags werden an alle Clients übertragen. Versteckte Marker werden Spielern nicht angezeigt, sind aber technisch im Szenen-Datensatz lesbar.
