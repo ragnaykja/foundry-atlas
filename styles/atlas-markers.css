@@ -61,3 +61,133 @@
 .atlas-markers-list .atlas-list-name i:first-child { width: 16px; text-align: center; }
 .atlas-markers-list .atlas-hidden { opacity: 0.6; font-size: 11px; }
 .atlas-markers-list .atlas-list-empty { opacity: 0.7; text-align: center; }
+
+/* Discovery: rumor fields in the config dialog */
+.atlas-markers-config .atlas-rumor-fields {
+  border: 1px dashed rgba(200, 160, 60, 0.6);
+  border-radius: 6px;
+  padding: 4px 8px 8px;
+}
+.atlas-markers-config .atlas-rumor-fields legend { padding: 0 4px; }
+
+/* Discovery: state badges */
+.atlas-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.atlas-state-unknown { color: #9a9a9a; }
+.atlas-state-rumor { color: #d4a23c; }
+.atlas-state-visited { color: #3fae6a; }
+.atlas-state-badge.atlas-state-unknown { background: rgba(150, 150, 150, 0.18); }
+.atlas-state-badge.atlas-state-rumor { background: rgba(212, 162, 60, 0.18); }
+.atlas-state-badge.atlas-state-visited { background: rgba(63, 174, 106, 0.18); }
+.atlas-markers-info .atlas-info-rumor {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid #d4a23c;
+  font-style: italic;
+  background: rgba(212, 162, 60, 0.08);
+}
+.atlas-markers-list .atlas-list-row.atlas-state-unknown .atlas-list-name { opacity: 0.55; }
+.atlas-markers-list .atlas-list-row.atlas-state-rumor .atlas-list-name span { font-style: italic; }
+.atlas-markers-list .atlas-list-state { flex: 0 0 auto; }
+
+/* Discovery: GM quick menu */
+#atlas-state-menu {
+  position: fixed;
+  z-index: 10001;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(20, 20, 26, 0.96);
+  color: #eee;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+  font-size: 13px;
+}
+#atlas-state-menu header {
+  padding: 4px 8px 6px;
+  font-weight: bold;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 4px;
+}
+#atlas-state-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  line-height: 1.3;
+  box-shadow: none;
+}
+#atlas-state-menu button:hover { background: rgba(255, 255, 255, 0.1); }
+#atlas-state-menu button.active { background: rgba(212, 162, 60, 0.25); }
+#atlas-state-menu button i { width: 16px; text-align: center; }
+#atlas-state-menu .atlas-menu-announce {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+#atlas-state-menu hr { width: 100%; margin: 4px 0; border-color: rgba(255, 255, 255, 0.1); }
+
+/* Discovery: reveal banner for everyone */
+#atlas-reveal-banner {
+  position: fixed;
+  top: 14%;
+  left: 50%;
+  z-index: 10002;
+  transform: translateX(-50%);
+  min-width: 360px;
+  padding: 14px 48px 16px;
+  text-align: center;
+  pointer-events: none;
+  color: #f6e7c1;
+  background: radial-gradient(ellipse at center, rgba(28, 22, 14, 0.94) 0%, rgba(28, 22, 14, 0.85) 60%, rgba(28, 22, 14, 0) 100%);
+  border-top: 1px solid rgba(214, 175, 92, 0.8);
+  border-bottom: 1px solid rgba(214, 175, 92, 0.8);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  animation: atlas-reveal 4.6s ease-in-out forwards;
+}
+#atlas-reveal-banner .atlas-reveal-caption {
+  font-size: 13px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: #d6af5c;
+}
+#atlas-reveal-banner .atlas-reveal-caption i { margin-right: 6px; }
+#atlas-reveal-banner .atlas-reveal-name {
+  margin-top: 4px;
+  font-family: "Modesto Condensed", "Palatino Linotype", serif;
+  font-size: 44px;
+  line-height: 1.1;
+}
+#atlas-reveal-banner.atlas-reveal-rumor .atlas-reveal-name { font-style: italic; opacity: 0.9; }
+@keyframes atlas-reveal {
+  0%   { opacity: 0; transform: translate(-50%, -12px) scale(0.96); letter-spacing: 0.08em; }
+  12%  { opacity: 1; transform: translate(-50%, 0) scale(1); letter-spacing: 0.02em; }
+  80%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 6px) scale(1); }
+}
+
+/* Discovery: chat record */
+.atlas-chat-reveal { display: flex; align-items: center; gap: 6px; }
+.atlas-chat-reveal i { color: #d6af5c; }
+.atlas-chat-reveal.clickable { cursor: pointer; }

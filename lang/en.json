@@ -17,7 +17,6 @@
       "TitleNew": "Create {type}",
       "TitleEdit": "Edit {type}",
       "Name": "Name",
-      "Hidden": "Visible to the GM only",
       "Icon": "Icon",
       "IconCustom": "Custom image…",
       "IconSize": "Icon size (px)",
@@ -29,7 +28,14 @@
       "Description": "Description",
       "DescriptionHint": "Shown when clicked. @UUID[…] links work.",
       "Journal": "Linked journal",
-      "JournalHint": "Drop a journal entry or page here."
+      "JournalHint": "Drop a journal entry or page here.",
+      "State": "Discovery state",
+      "StateHint": "What the party knows about this place. Players cannot see unknown markers.",
+      "RumorName": "Rumor title",
+      "RumorText": "What people say",
+      "RumorFuzzy": "Approximate location",
+      "RumorRadius": "Radius (px)",
+      "RumorFuzzyHint": "Players only see a circle somewhere around the real place."
     },
     "Buttons": {
       "Save": "Save",
@@ -53,6 +59,42 @@
       "Search": "Search…"
     },
     "Unnamed": "(unnamed)",
-    "ClickHint": "Click for details"
+    "ClickHint": "Click for details",
+    "States": {
+      "unknown": "Unknown",
+      "rumor": "Rumor",
+      "known": "Known",
+      "visited": "Visited"
+    },
+    "Rumor": {
+      "Default": "A rumor"
+    },
+    "Reveal": {
+      "rumor": "Rumor",
+      "discovered": "New place discovered",
+      "confirmed": "Rumor confirmed"
+    },
+    "Menu": {
+      "Announce": "Announce"
+    },
+    "ClickHintGM": "Right-click: discovery state",
+    "Settings": {
+      "defaultState": {
+        "Name": "Discovery state of new markers",
+        "Hint": "State new markers are created with. Use \"Unknown\" to prepare a map and reveal places during play."
+      },
+      "announceReveal": {
+        "Name": "Announce discoveries",
+        "Hint": "Shows all players a banner when a place becomes a rumor or becomes known."
+      },
+      "panOnReveal": {
+        "Name": "Pan camera to discoveries",
+        "Hint": "Pans the players view to the revealed place if they are viewing the same scene."
+      },
+      "chatOnReveal": {
+        "Name": "Record discoveries in chat",
+        "Hint": "Posts every announced discovery as a chat message. Clicking it pans to the place."
+      }
+    }
   }
 }

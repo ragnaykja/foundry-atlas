@@ -17,7 +17,6 @@
       "TitleNew": "{type} erstellen",
       "TitleEdit": "{type} bearbeiten",
       "Name": "Name",
-      "Hidden": "Nur für die Spielleitung sichtbar",
       "Icon": "Symbol",
       "IconCustom": "Eigenes Bild…",
       "IconSize": "Symbolgröße (px)",
@@ -29,7 +28,14 @@
       "Description": "Beschreibung",
       "DescriptionHint": "Wird beim Anklicken angezeigt. @UUID[…]-Links funktionieren.",
       "Journal": "Verknüpftes Journal",
-      "JournalHint": "Journal oder Journalseite hierher ziehen."
+      "JournalHint": "Journal oder Journalseite hierher ziehen.",
+      "State": "Wissensstand",
+      "StateHint": "Was die Gruppe über diesen Ort weiß. Unbekannte Marker sehen Spieler nicht.",
+      "RumorName": "Gerücht-Titel",
+      "RumorText": "Was man sich erzählt",
+      "RumorFuzzy": "Ungefähre Lage",
+      "RumorRadius": "Radius (px)",
+      "RumorFuzzyHint": "Spieler sehen nur einen Kreis irgendwo um den echten Ort."
     },
     "Buttons": {
       "Save": "Speichern",
@@ -53,6 +59,42 @@
       "Search": "Suchen…"
     },
     "Unnamed": "(ohne Namen)",
-    "ClickHint": "Klicken für Details"
+    "ClickHint": "Klicken für Details",
+    "States": {
+      "unknown": "Unbekannt",
+      "rumor": "Gerücht",
+      "known": "Bekannt",
+      "visited": "Besucht"
+    },
+    "Rumor": {
+      "Default": "Ein Gerücht"
+    },
+    "Reveal": {
+      "rumor": "Gerücht",
+      "discovered": "Neuer Ort entdeckt",
+      "confirmed": "Gerücht bestätigt"
+    },
+    "Menu": {
+      "Announce": "Ankündigen"
+    },
+    "ClickHintGM": "Rechtsklick: Wissensstand",
+    "Settings": {
+      "defaultState": {
+        "Name": "Wissensstand neuer Marker",
+        "Hint": "Mit welchem Wissensstand neue Marker angelegt werden. „Unbekannt“ eignet sich, um eine Karte vorzubereiten und Orte im Spiel aufzudecken."
+      },
+      "announceReveal": {
+        "Name": "Entdeckungen ankündigen",
+        "Hint": "Zeigt allen Spielern ein Banner, wenn ein Ort zum Gerücht wird oder bekannt wird."
+      },
+      "panOnReveal": {
+        "Name": "Kamera zur Entdeckung schwenken",
+        "Hint": "Schwenkt die Ansicht der Spieler zum aufgedeckten Ort, wenn sie dieselbe Szene sehen."
+      },
+      "chatOnReveal": {
+        "Name": "Entdeckungen im Chat festhalten",
+        "Hint": "Schreibt jede angekündigte Entdeckung als Chatnachricht. Ein Klick darauf schwenkt zum Ort."
+      }
+    }
   }
 }

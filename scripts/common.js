@@ -1,5 +1,6 @@
 export const MODULE_ID = "atlas-markers";
 export const LAYER_NAME = "atlasMarkers";
+export const SOCKET = `module.${MODULE_ID}`;
 const FLAG_KEY = "markers";
 
 /* -------------------------------------------- */
@@ -21,6 +22,8 @@ export const compat = {
 
 export const t = (key, data) => data ? game.i18n.format(`ATLAS.${key}`, data) : game.i18n.localize(`ATLAS.${key}`);
 
+export const setting = key => game.settings.get(MODULE_ID, key);
+
 export function escapeHTML(str) {
   return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
 }
@@ -28,10 +31,6 @@ export function escapeHTML(str) {
 export function colorToInt(color, fallback = 0xFFFFFF) {
   const n = parseInt(String(color ?? "").replace("#", ""), 16);
   return Number.isFinite(n) ? n : fallback;
-}
-
-export function displayName(marker) {
-  return marker.name?.trim() || t("Unnamed");
 }
 
 /** Centroid of a flat [x0,y0,x1,y1,...] polygon; falls back to the bounding-box center. */
@@ -50,6 +49,67 @@ export function polygonCenter(points) {
 }
 
 /* -------------------------------------------- */
+/*  Discovery states                            */
+/* -------------------------------------------- */
+
+/** What the party knows about a marker, from nothing to "been there". */
+export const STATES = ["unknown", "rumor", "known", "visited"];
+export const STATE_RANK = { unknown: 0, rumor: 1, known: 2, visited: 3 };
+export const STATE_ICONS = {
+  unknown: "fa-eye-slash",
+  rumor: "fa-question",
+  known: "fa-eye",
+  visited: "fa-flag-checkered"
+};
+
+/** Current state; markers from v0.1 only had a `hidden` boolean. */
+export function stateOf(marker) {
+  if ( STATES.includes(marker.state) ) return marker.state;
+  return marker.hidden ? "unknown" : "known";
+}
+
+export const isRumor = marker => stateOf(marker) === "rumor";
+
+/** Real name (what the GM sees). */
+export function displayName(marker) {
+  return marker.name?.trim() || t("Unnamed");
+}
+
+/** Name as the players know it: rumors only show the rumor title. */
+export function playerName(marker) {
+  if ( isRumor(marker) ) return marker.rumorName?.trim() || t("Rumor.Default");
+  return displayName(marker);
+}
+
+export const viewName = marker => (game.user.isGM ? displayName(marker) : playerName(marker));
+
+/** Whether a rumored pin is drawn at a blurred position instead of its real one. */
+export const isFuzzy = marker => isRumor(marker) && (marker.type === "pin") && (marker.rumorFuzzy !== false)
+  && Number.isFinite(marker.rumorX) && Number.isFinite(marker.rumorY);
+
+/** The point players associate with this marker (pan target etc.). */
+export function anchorOf(marker, { forPlayers = !game.user.isGM } = {}) {
+  if ( forPlayers && isFuzzy(marker) ) return { x: marker.rumorX, y: marker.rumorY };
+  return { x: marker.x, y: marker.y };
+}
+
+/**
+ * Give a rumored pin a random "somewhere around here" center inside its rumor radius.
+ * Kept stable once rolled, re-rolled only if the radius shrinks below the offset.
+ */
+export function ensureRumorOffset(marker) {
+  if ( (marker.type !== "pin") || (marker.rumorFuzzy === false) ) return marker;
+  const r = Number(marker.rumorRadius) || 0;
+  const has = Number.isFinite(marker.rumorX) && Number.isFinite(marker.rumorY);
+  if ( has && (Math.hypot(marker.rumorX - marker.x, marker.rumorY - marker.y) <= r * 0.75) ) return marker;
+  const angle = Math.random() * Math.PI * 2;
+  const dist = r * (0.25 + (Math.random() * 0.45));
+  marker.rumorX = Math.round(marker.x + (Math.cos(angle) * dist));
+  marker.rumorY = Math.round(marker.y + (Math.sin(angle) * dist));
+  return marker;
+}
+
+/* -------------------------------------------- */
 /*  Storage: markers live in a scene flag, keyed by id  */
 /* -------------------------------------------- */
 
@@ -59,7 +119,7 @@ export function getMarkers(scene = canvas.scene) {
 }
 
 export function getVisibleMarkers(scene = canvas.scene) {
-  return getMarkers(scene).filter(m => game.user.isGM || !m.hidden);
+  return getMarkers(scene).filter(m => game.user.isGM || (stateOf(m) !== "unknown"));
 }
 
 export function saveMarker(marker, scene = canvas.scene) {
@@ -91,7 +151,13 @@ export function createMarkerData(type, extra = {}) {
     name: "",
     description: "",
     journal: "",
-    hidden: false,
+    state: setting("defaultState"),
+    rumorName: "",
+    rumorText: "",
+    rumorRadius: Math.round(grid * 3),
+    rumorFuzzy: true,
+    rumorX: null,
+    rumorY: null,
     x: 0,
     y: 0,
     points: [],

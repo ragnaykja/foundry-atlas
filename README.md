@@ -14,9 +14,22 @@ Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sof
 | Beschriftung | Auf die Karte klicken → freier Text mit Größe, Farbe, Drehung (z. B. für Flüsse oder Gebirge) |
 | Markerliste | Alle Marker der Szene, durchsuchbar; Klick schwenkt hin und pingt |
 
-- „Nur für die Spielleitung sichtbar“ blendet einen Marker für Spieler aus. Die Spielleitung sieht ihn halbtransparent.
+- Gebiete und Beschriftungen fangen nur im Auswahl-Werkzeug Klicks ab. Mit den Zeichen-Werkzeugen kannst du direkt auf ein Gebiet klicken, um dort etwas zu setzen.
 - Neue Marker übernehmen den zuletzt benutzten Stil des gleichen Typs.
 - Journal oder Journalseite in das Feld *Verknüpftes Journal* ziehen.
+
+**Entdeckung:** Jeder Marker hat einen Wissensstand:
+
+| Stand | Spieler sehen |
+|---|---|
+| Unbekannt | nichts |
+| Gerücht | nur den Gerücht-Titel und -Text, gestrichelt und kursiv. Pins optional als Kreis um eine ungefähre Lage statt am echten Ort |
+| Bekannt | den normalen Marker |
+| Besucht | den Marker mit grünem Häkchen |
+
+- Rechtsklick auf einen Marker (als GM, auf jeder Ebene) öffnet das Schnellmenü zum Aufdecken. In der Markerliste geht das über das Status-Symbol.
+- Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner („Neuer Ort entdeckt“), und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich in den Moduleinstellungen zuschalten.
+- In den Einstellungen legst du fest, mit welchem Stand neue Marker entstehen. „Unbekannt“ eignet sich, um eine Karte vorzubereiten.
 
 **Spieler**
 - Sehen alle sichtbaren Pins, Gebiete und Beschriftungen auf jeder Ebene.

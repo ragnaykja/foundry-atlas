@@ -1,7 +1,9 @@
 import {
-  MODULE_ID, LAYER_NAME, compat, t, escapeHTML, displayName,
+  MODULE_ID, LAYER_NAME, compat, t, setting, escapeHTML, displayName, viewName, playerName,
+  STATES, STATE_ICONS, stateOf, isRumor, anchorOf, ensureRumorOffset,
   getVisibleMarkers, saveMarker, deleteMarker, rememberStyle
 } from "./common.js";
+import { setMarkerState, announceIfRevealed } from "./discovery.js";
 
 /** DialogV2 passes the element (v12) or the dialog instance (v13) to `render`. */
 const dialogElement = arg => (arg instanceof HTMLElement ? arg : arg?.element);
@@ -30,9 +32,27 @@ function buildConfigForm(m) {
       ${hint ? `<p class="hint">${hint}</p>` : ""}
     </div>`;
   const num = (name, value, attrs = "") => `<input type="number" name="${name}" value="${value}" ${attrs}>`;
+  const state = stateOf(m);
   const parts = [];
 
   parts.push(field(t("Config.Name"), `<input type="text" name="name" value="${escapeHTML(m.name)}" autofocus>`));
+
+  // Discovery
+  const stateOptions = STATES.map(s => `<option value="${s}" ${s === state ? "selected" : ""}>${t(`States.${s}`)}</option>`).join("");
+  parts.push(field(t("Config.State"), `<select name="state">${stateOptions}</select>`, t("Config.StateHint")));
+  parts.push(`
+    <fieldset class="atlas-rumor-fields" ${state === "rumor" ? "" : "hidden"}>
+      <legend><i class="fa-solid ${STATE_ICONS.rumor}"></i> ${t("States.rumor")}</legend>
+      ${field(t("Config.RumorName"), `<input type="text" name="rumorName" value="${escapeHTML(m.rumorName)}" placeholder="${t("Rumor.Default")}">`)}
+      <div class="form-group stacked">
+        <label>${t("Config.RumorText")}</label>
+        <textarea name="rumorText" rows="3">${escapeHTML(m.rumorText)}</textarea>
+      </div>
+      ${m.type === "pin" ? field(t("Config.RumorFuzzy"), `
+        <input type="checkbox" name="rumorFuzzy" ${m.rumorFuzzy !== false ? "checked" : ""}>
+        <label class="atlas-inline">${t("Config.RumorRadius")}</label>
+        ${num("rumorRadius", m.rumorRadius ?? 300, `min="0" step="10"`)}`, t("Config.RumorFuzzyHint")) : ""}
+    </fieldset>`);
 
   if ( m.type === "pin" ) {
     parts.push(field(t("Config.Icon"), `
@@ -57,7 +77,6 @@ function buildConfigForm(m) {
     parts.push(field(t("Config.Rotation"), num("rotation", m.rotation ?? 0, `min="-180" max="180" step="1"`)));
   }
 
-  parts.push(field(t("Config.Hidden"), `<input type="checkbox" name="hidden" ${m.hidden ? "checked" : ""}>`));
   parts.push(`
     <div class="form-group stacked">
       <label>${t("Config.Description")}</label>
@@ -77,6 +96,10 @@ function activateConfigListeners(root) {
   const iconInput = form.querySelector("[name=icon]");
   const preview = form.querySelector(".atlas-icon-preview");
   const colorInput = form.querySelector("[name=color]");
+
+  const stateSelect = form.querySelector("[name=state]");
+  const rumorFields = form.querySelector(".atlas-rumor-fields");
+  stateSelect?.addEventListener("change", () => { rumorFields.hidden = stateSelect.value !== "rumor"; });
 
   const updatePreview = () => {
     if ( !preview ) return;
@@ -132,7 +155,7 @@ export async function editMarker(marker, { isNew = false } = {}) {
   const result = await compat.DialogV2.wait({
     window: { title: t(isNew ? "Config.TitleNew" : "Config.TitleEdit", { type: typeLabel }), icon: "fa-solid fa-map-location-dot" },
     classes: ["atlas-markers-config"],
-    position: { width: 460 },
+    position: { width: 480 },
     content: buildConfigForm(marker),
     buttons,
     render: (event, arg) => activateConfigListeners(dialogElement(arg)),
@@ -143,11 +166,16 @@ export async function editMarker(marker, { isNew = false } = {}) {
   if ( result === "delete" ) return confirmDelete(marker);
 
   delete result.iconPreset;
+  const previousState = stateOf(marker);
   const updated = foundry.utils.mergeObject(foundry.utils.deepClone(marker), result, { inplace: false });
-  updated.hidden = !!updated.hidden;
+  updated.hidden = false; // legacy v0.1 flag, replaced by `state`
+  if ( marker.type === "pin" ) updated.rumorFuzzy = !!result.rumorFuzzy;
   if ( (updated.type === "label") && !updated.name?.trim() ) return; // an empty label has nothing to show
+  if ( stateOf(updated) === "rumor" ) ensureRumorOffset(updated);
   rememberStyle(updated);
   await saveMarker(updated);
+  // Newly created markers appear quietly; revealing an existing one is announced
+  if ( !isNew && setting("announceReveal") ) announceIfRevealed(previousState, updated);
 }
 
 async function confirmDelete(marker) {
@@ -157,6 +185,68 @@ async function confirmDelete(marker) {
     rejectClose: false
   });
   if ( ok ) await deleteMarker(marker.id);
+}
+
+/* -------------------------------------------- */
+/*  GM: quick discovery menu (right-click)      */
+/* -------------------------------------------- */
+
+/** Remembered for the session: announce reveals from the quick menu? */
+let menuAnnounce = null;
+
+export function showStateMenu(marker, clientX, clientY) {
+  closeStateMenu();
+  menuAnnounce ??= setting("announceReveal");
+  const current = stateOf(marker);
+  const menu = document.createElement("div");
+  menu.id = "atlas-state-menu";
+  menu.innerHTML = `
+    <header>${escapeHTML(displayName(marker))}</header>
+    ${STATES.map(s => `
+      <button type="button" data-state="${s}" class="${s === current ? "active" : ""}">
+        <i class="fa-solid ${STATE_ICONS[s]}"></i> ${t(`States.${s}`)}
+      </button>`).join("")}
+    <label class="atlas-menu-announce">
+      <input type="checkbox" ${menuAnnounce ? "checked" : ""}> ${t("Menu.Announce")}
+    </label>
+    <hr>
+    <button type="button" data-action="edit"><i class="fa-solid fa-pen"></i> ${t("Buttons.Edit")}</button>`;
+  document.body.append(menu);
+
+  // Keep the menu on screen
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(clientX, window.innerWidth - width - 8)}px`;
+  menu.style.top = `${Math.min(clientY, window.innerHeight - height - 8)}px`;
+
+  menu.querySelector(".atlas-menu-announce input").addEventListener("change", ev => { menuAnnounce = ev.target.checked; });
+  menu.addEventListener("click", ev => {
+    const button = ev.target.closest("button");
+    if ( !button ) return;
+    closeStateMenu();
+    if ( button.dataset.action === "edit" ) return editMarker(marker);
+    setMarkerState(marker, button.dataset.state, { announce: menuAnnounce });
+  });
+  menu.addEventListener("contextmenu", ev => ev.preventDefault());
+  setTimeout(() => {
+    document.addEventListener("pointerdown", onOutsidePointer, { capture: true });
+    document.addEventListener("keydown", onMenuKey, { capture: true });
+    document.addEventListener("wheel", closeStateMenu, { capture: true, once: true });
+  });
+}
+
+function onOutsidePointer(ev) {
+  if ( !ev.target.closest?.("#atlas-state-menu") ) closeStateMenu();
+}
+
+function onMenuKey(ev) {
+  if ( ev.key === "Escape" ) closeStateMenu();
+}
+
+function closeStateMenu() {
+  document.getElementById("atlas-state-menu")?.remove();
+  document.removeEventListener("pointerdown", onOutsidePointer, { capture: true });
+  document.removeEventListener("keydown", onMenuKey, { capture: true });
+  document.removeEventListener("wheel", closeStateMenu, { capture: true });
 }
 
 /* -------------------------------------------- */
@@ -181,27 +271,38 @@ function openJournal(doc) {
   return doc.sheet.render(true);
 }
 
+async function enrich(text) {
+  if ( !text?.trim() ) return "";
+  const html = escapeHTML(text).replace(/\n/g, "<br>");
+  return compat.TextEditor.enrichHTML(html, { secrets: game.user.isGM });
+}
+
 export async function showMarkerInfo(marker) {
-  const journal = await resolveJournal(marker.journal);
-  let description = "";
-  if ( marker.description?.trim() ) {
-    const html = escapeHTML(marker.description).replace(/\n/g, "<br>");
-    description = await compat.TextEditor.enrichHTML(html, { secrets: game.user.isGM });
-  }
+  const isGM = game.user.isGM;
+  const state = stateOf(marker);
+  // Players only learn the rumor, never the real name, description or journal
+  const asRumor = !isGM && isRumor(marker);
+  const journal = asRumor ? null : await resolveJournal(marker.journal);
+  const rumor = isRumor(marker) ? await enrich(marker.rumorText) : "";
+  const description = asRumor ? "" : await enrich(marker.description);
+
   const typeLabel = t(`Types.${marker.type}`);
+  const stateBadge = (state === "known") ? ""
+    : `<span class="atlas-state-badge atlas-state-${state}"><i class="fa-solid ${STATE_ICONS[state]}"></i> ${t(`States.${state}`)}</span>`;
 
   const buttons = [];
   if ( journal ) buttons.push({ action: "journal", label: t("Buttons.OpenJournal"), icon: "fa-solid fa-book-open" });
-  if ( game.user.isGM ) buttons.push({ action: "edit", label: t("Buttons.Edit"), icon: "fa-solid fa-pen" });
+  if ( isGM ) buttons.push({ action: "edit", label: t("Buttons.Edit"), icon: "fa-solid fa-pen" });
   buttons.push({ action: "close", label: t("Buttons.Close"), icon: "fa-solid fa-xmark", default: true });
 
   const result = await compat.DialogV2.wait({
-    window: { title: displayName(marker), icon: "fa-solid fa-map-location-dot" },
+    window: { title: asRumor ? playerName(marker) : displayName(marker), icon: "fa-solid fa-map-location-dot" },
     classes: ["atlas-markers-info"],
     position: { width: 380 },
     content: `
       <div class="atlas-info">
-        <div class="atlas-info-type">${typeLabel}${marker.hidden ? ` · <i class="fa-solid fa-eye-slash"></i>` : ""}</div>
+        <div class="atlas-info-type">${typeLabel} ${stateBadge}</div>
+        ${rumor ? `<blockquote class="atlas-info-rumor">${isGM ? `<strong>${escapeHTML(playerName(marker))}</strong><br>` : ""}${rumor}</blockquote>` : ""}
         ${description ? `<div class="atlas-info-description">${description}</div>` : ""}
       </div>`,
     buttons,
@@ -223,10 +324,11 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
     id: `${MODULE_ID}-list`,
     classes: ["atlas-markers-list"],
     window: { title: "ATLAS.List.Title", icon: "fa-solid fa-list", resizable: true },
-    position: { width: 300, height: 460 },
+    position: { width: 320, height: 480 },
     actions: {
       pan: MarkerList.#onPan,
-      info: MarkerList.#onInfo
+      info: MarkerList.#onInfo,
+      state: MarkerList.#onState
     }
   };
 
@@ -244,20 +346,28 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
   #filter = "";
 
   async _renderHTML(context, options) {
+    const isGM = game.user.isGM;
     const order = { pin: 0, area: 1, label: 2 };
     const markers = getVisibleMarkers()
-      .sort((a, b) => (order[a.type] - order[b.type]) || displayName(a).localeCompare(displayName(b)));
+      .sort((a, b) => (order[a.type] - order[b.type]) || viewName(a).localeCompare(viewName(b)));
     const root = document.createElement("div");
     root.className = "atlas-list";
-    const rows = markers.map(m => `
-      <li class="atlas-list-row" data-id="${m.id}" data-name="${escapeHTML(displayName(m).toLowerCase())}">
+    const rows = markers.map(m => {
+      const state = stateOf(m);
+      const showState = isGM || (state !== "known");
+      const stateIcon = showState ? `
+        <a class="atlas-list-state atlas-state-${state}" ${isGM ? `data-action="state"` : ""} data-id="${m.id}"
+           data-tooltip="${t(`States.${state}`)}"><i class="fa-solid ${STATE_ICONS[state]}"></i></a>` : "";
+      return `
+      <li class="atlas-list-row atlas-state-${state}" data-id="${m.id}" data-name="${escapeHTML(viewName(m).toLowerCase())}">
         <a class="atlas-list-name" data-action="pan" data-id="${m.id}">
           <i class="fa-solid ${TYPE_ICONS[m.type]}" style="color:${escapeHTML(m.color)}"></i>
-          ${escapeHTML(displayName(m))}
-          ${m.hidden ? `<i class="fa-solid fa-eye-slash atlas-hidden"></i>` : ""}
+          <span>${escapeHTML(viewName(m))}</span>
         </a>
+        ${stateIcon}
         <a class="atlas-list-info" data-action="info" data-id="${m.id}" data-tooltip="${t("ClickHint")}"><i class="fa-solid fa-circle-info"></i></a>
-      </li>`).join("");
+      </li>`;
+    }).join("");
     root.innerHTML = `
       <input type="search" class="atlas-list-search" placeholder="${t("List.Search")}" value="${escapeHTML(this.#filter)}">
       ${markers.length ? `<ul>${rows}</ul>` : `<p class="atlas-list-empty">${t("List.Empty")}</p>`}`;
@@ -283,8 +393,9 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
   static async #onPan(event, target) {
     const m = MarkerList.#find(target);
     if ( !m ) return;
-    await canvas.animatePan({ x: m.x, y: m.y, duration: 500 });
-    canvas.ping?.({ x: m.x, y: m.y });
+    const { x, y } = anchorOf(m);
+    await canvas.animatePan({ x, y, duration: 500 });
+    canvas.ping?.({ x, y });
   }
 
   static #onInfo(event, target) {
@@ -292,5 +403,12 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
     if ( !m ) return;
     if ( game.user.isGM && canvas[LAYER_NAME]?.active ) return editMarker(m);
     return showMarkerInfo(m);
+  }
+
+  static #onState(event, target) {
+    const m = MarkerList.#find(target);
+    if ( !m || !game.user.isGM ) return;
+    const rect = target.getBoundingClientRect();
+    showStateMenu(m, rect.left, rect.bottom + 4);
   }
 }

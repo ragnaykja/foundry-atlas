@@ -1,9 +1,36 @@
-import { MODULE_ID, LAYER_NAME } from "./common.js";
+import { MODULE_ID, LAYER_NAME, SOCKET, STATES } from "./common.js";
 import { AtlasMarkerLayer } from "./layer.js";
 import { MarkerList } from "./apps.js";
+import { handleReveal, enhanceRevealChat } from "./discovery.js";
 
 Hooks.once("init", () => {
   CONFIG.Canvas.layers[LAYER_NAME] = { layerClass: AtlasMarkerLayer, group: "interface" };
+
+  const register = (key, type, defaultValue, extra = {}) => game.settings.register(MODULE_ID, key, {
+    name: `ATLAS.Settings.${key}.Name`,
+    hint: `ATLAS.Settings.${key}.Hint`,
+    scope: "world",
+    config: true,
+    type,
+    default: defaultValue,
+    ...extra
+  });
+  register("defaultState", String, "known", {
+    choices: Object.fromEntries(STATES.map(s => [s, `ATLAS.States.${s}`]))
+  });
+  register("announceReveal", Boolean, true);
+  register("panOnReveal", Boolean, false);
+  register("chatOnReveal", Boolean, false);
+
+  // Reveal messages in chat pan to the place when clicked
+  const chatHook = (game.release?.generation ?? 12) >= 13 ? "renderChatMessageHTML" : "renderChatMessage";
+  Hooks.on(chatHook, enhanceRevealChat);
+});
+
+Hooks.once("ready", () => {
+  game.socket.on(SOCKET, payload => {
+    if ( payload?.action === "reveal" ) handleReveal(payload);
+  });
 });
 
 /* -------------------------------------------- */
@@ -50,11 +77,13 @@ Hooks.on("getSceneControlButtons", controls => {
   };
 });
 
-// Abort an unfinished polygon when switching tools
+// On tool change: abort an unfinished polygon and update which markers catch clicks
 Hooks.on("renderSceneControls", () => {
   const layer = canvas?.[LAYER_NAME];
+  if ( !layer ) return;
   const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( layer && (tool !== "area") ) layer.cancelDrawing();
+  if ( tool !== "area" ) layer.cancelDrawing();
+  layer.applyInteractivity();
 });
 
 /* -------------------------------------------- */
