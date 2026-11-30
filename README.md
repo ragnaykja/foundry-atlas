@@ -47,6 +47,7 @@ Jeder Marker hat einen Wissensstand:
 | Bekannt | den normalen Marker |
 | Besucht | den Marker mit grünem Häkchen |
 
+- **Wolken über Gebieten:** Mit der Option „Wolken, solange unbekannt“ (Tab *Entdeckung*) sehen Spieler ein unbekanntes Gebiet unter einer Wolkendecke. Bei „Gerücht“ lichten sich die Wolken, beim Aufdecken ziehen sie für alle sichtbar ab.
 - Rechtsklick auf einen Marker (als GM, auf jeder Ebene) öffnet das Schnellmenü zum Aufdecken. In der Markerliste geht das über das Status-Symbol.
 - Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
 

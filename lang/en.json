@@ -131,7 +131,9 @@
       "QuestSecret": "Secret",
       "AddQuest": "Add quest",
       "Shared": "Share with the party",
-      "SharedHint": "Otherwise only you can see this note."
+      "SharedHint": "Otherwise only you can see this note.",
+      "Clouds": "Clouds while unknown",
+      "CloudsHint": "Players see the area under clouds while it is unknown. As a rumor they thin out; when revealed they drift away for everyone."
     },
     "Note": {
       "TitleNew": "Place a note",

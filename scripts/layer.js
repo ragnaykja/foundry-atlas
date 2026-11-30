@@ -1,11 +1,11 @@
 import {
   MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
-  playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH,
-  getVisibleMarkers, saveMarker, createMarkerData, createNoteData
+  playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH, cloudLevel,
+  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -79,6 +79,23 @@ export class AtlasMarkerLayer extends BaseLayer {
   /** Show the "how to edit points" hint only once per session. */
   #vertexHintShown = false;
 
+  /** Cloud level per area id from the previous render, to animate clouds drifting away. */
+  #cloudLevels = null;
+
+  /** Gentle drift of all resting clouds. */
+  #cloudTick = () => {
+    if ( !this.clouds?.children.length ) return;
+    const time = performance.now() / 1000;
+    for ( const cover of this.clouds.children ) {
+      if ( cover.dissolving || !cover.puffs ) continue;
+      const r = cover.radius;
+      for ( const s of cover.puffs ) {
+        s.x = s.home.x + (Math.sin((time * 0.13) + s.phase) * r * 0.07);
+        s.y = s.home.y + (Math.cos((time * 0.1) + (s.phase * 1.3)) * r * 0.05);
+      }
+    }
+  };
+
   get currentTool() {
     return ui.controls?.tool?.name ?? ui.controls?.activeTool;
   }
@@ -99,6 +116,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#ranks = null;
     this.areas = this.addChild(new PIXI.Container());
     this.routes = this.addChild(new PIXI.Container());
+    this.clouds = this.addChild(new PIXI.Container());
+    this.clouds.eventMode = "none";
     this.labels = this.addChild(new PIXI.Container());
     this.pins = this.addChild(new PIXI.Container());
     this.fx = this.addChild(new PIXI.Container());
@@ -107,12 +126,15 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#selectedId = null;
     this.interactiveChildren = true;
     this.#interactionKey = null;
+    this.#cloudLevels = null;
     canvas.app.ticker.add(this.#watchTool);
+    canvas.app.ticker.add(this.#cloudTick);
     await this.refreshMarkers();
   }
 
   async _tearDown(options) {
     canvas.app?.ticker.remove(this.#watchTool);
+    canvas.app?.ticker.remove(this.#cloudTick);
     this.cancelDrawing();
     this.#endDrag();
     this.#endVertexDrag();
@@ -120,7 +142,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#hideTooltip();
     this.#stopAnimations();
     this.#markers.clear();
-    this.areas = this.routes = this.labels = this.pins = this.fx = this.preview = this.handles = null;
+    this.areas = this.routes = this.clouds = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
 
@@ -154,7 +176,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( (renderId !== this.#renderId) || !this.pins || this.destroyed ) return;
 
     this.#stopAnimations();
-    for ( const container of [...this.#containers, this.fx] ) {
+    for ( const container of [...this.#containers, this.fx, this.clouds] ) {
       for ( const child of container.removeChildren() ) child.destroy({ children: true });
     }
 
@@ -178,6 +200,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       }
     }
     this.pins.children.sort((a, b) => a.y - b.y);
+    this.#renderClouds();
     this.applyInteractivity();
     this.updateVisibility();
     // Keep the selection (and its handles) across saves
@@ -341,6 +364,84 @@ export class AtlasMarkerLayer extends BaseLayer {
     updated.x = Math.round(anchor.x);
     updated.y = Math.round(anchor.y);
     await saveMarker(updated);
+  }
+
+  /* -------------------------------------------- */
+  /*  Clouds over unknown areas                   */
+  /* -------------------------------------------- */
+
+  /**
+   * Cover areas with the "clouds" option while they are unknown (thinner as a rumor).
+   * Uses all markers, because players must see clouds over areas they don't know yet.
+   * When the cover gets thinner since the last render, the clouds drift away.
+   */
+  #renderClouds() {
+    const previous = this.#cloudLevels;
+    this.#cloudLevels = new Map();
+    const grid = canvas.grid?.size ?? 100;
+    for ( const m of getMarkers() ) {
+      if ( m.type !== "area" ) continue;
+      const level = cloudLevel(m);
+      const before = previous ? (previous.get(m.id) ?? 0) : level;
+      if ( level > 0 ) this.#cloudLevels.set(m.id, level);
+      const start = Math.max(level, before);
+      if ( start <= 0 ) continue;
+      let cover;
+      try { cover = buildClouds(m.points, start, { grid, seed: m.id }); }
+      catch(err) {
+        console.error(`${MODULE_ID} | Could not draw clouds for ${m.id}`, err);
+        continue;
+      }
+      // The GM sees through the clouds
+      if ( game.user.isGM ) cover.alpha = 0.35;
+      this.clouds.addChild(cover);
+      if ( before > level ) this.#dissolveClouds(cover, before, level);
+    }
+  }
+
+  /** Clouds drift outward and fade, from `from` to `to` cover (0 = fully gone). */
+  #dissolveClouds(cover, from, to) {
+    cover.dissolving = true;
+    const share = 1 - (to / from); // how much of the cover disappears
+    const duration = 3200;
+    const start = performance.now();
+    const { center, radius } = cover;
+    const wind = { x: 0.6, y: -0.15 };
+    for ( const s of cover.puffs ) {
+      let dx = s.home.x - center.x, dy = s.home.y - center.y;
+      const len = Math.hypot(dx, dy) || 1;
+      dx = (dx / len) + wind.x;
+      dy = (dy / len) + wind.y;
+      const dist = radius * (2.5 + (s.rnd * 2.5)) * share;
+      s.drift = { x: dx * dist, y: dy * dist, delay: s.rnd * 0.25, scale: s.scale.x };
+    }
+    const baseFrom = cover.base.alpha;
+    const tick = () => {
+      if ( cover.destroyed ) return this.#stopAnimation(tick);
+      const p = Math.min(1, (performance.now() - start) / duration);
+      cover.base.alpha = baseFrom * (1 - (Math.min(1, p / 0.35) * share));
+      for ( const s of cover.puffs ) {
+        const q = Math.max(0, Math.min(1, (p - s.drift.delay) / (1 - s.drift.delay)));
+        const e = 1 - Math.pow(1 - q, 2.2);
+        s.position.set(s.home.x + (s.drift.x * e), s.home.y + (s.drift.y * e));
+        s.alpha = s.baseAlpha * (1 - (e * share));
+        s.scale.set(s.drift.scale * (1 + (0.6 * e * share)));
+      }
+      if ( p < 1 ) return;
+      this.#stopAnimation(tick);
+      if ( to <= 0 ) {
+        cover.destroy({ children: true });
+        return;
+      }
+      // Thinned out (rumor): rest at the new positions
+      for ( const s of cover.puffs ) {
+        s.home = { x: s.x, y: s.y };
+        s.baseAlpha = s.alpha;
+      }
+      cover.dissolving = false;
+    };
+    this.#animations.add(tick);
+    canvas.app.ticker.add(tick);
   }
 
   #usesImage(m) {

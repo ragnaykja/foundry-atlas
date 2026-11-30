@@ -404,3 +404,156 @@ export function drawArea(c, points, m, { rumor = false } = {}) {
     }
   }
 }
+
+/* -------------------------------------------- */
+/*  Clouds over unknown areas                   */
+/* -------------------------------------------- */
+
+let puffTexture = null;
+
+/** Soft round cloud puff, generated once. */
+function getPuffTexture() {
+  if ( puffTexture && !puffTexture.baseTexture?.destroyed ) return puffTexture;
+  const size = 128;
+  const cnv = document.createElement("canvas");
+  cnv.width = cnv.height = size;
+  const ctx = cnv.getContext("2d");
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.5, "rgba(255,255,255,0.9)");
+  g.addColorStop(0.8, "rgba(255,255,255,0.35)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  puffTexture = PIXI.Texture.from(cnv);
+  return puffTexture;
+}
+
+/** Small deterministic random generator, so every client and every redraw gets the same clouds. */
+export function seededRandom(seedText) {
+  let h = 1779033703 ^ String(seedText).length;
+  for ( const ch of String(seedText) ) {
+    h = Math.imul(h ^ ch.charCodeAt(0), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let r = Math.imul(a ^ (a >>> 15), 1 | a);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function polygonArea(points) {
+  let a = 0;
+  const n = points.length / 2;
+  for ( let i = 0; i < n; i++ ) {
+    const j = (i + 1) % n;
+    a += (points[i * 2] * points[(j * 2) + 1]) - (points[j * 2] * points[(i * 2) + 1]);
+  }
+  return Math.abs(a / 2);
+}
+
+/**
+ * Where the puffs of a cloud cover go: a jittered grid inside the polygon plus a ring of
+ * puffs along the edges, which soften the border. Pure geometry, no PIXI objects.
+ * @returns {{radius: number, puffs: {x: number, y: number, size: number, rot: number, stretch: number, phase: number, rnd: number}[]}}
+ */
+export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320 } = {}) {
+  const rnd = seededRandom(seed);
+  const xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2 === 1);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const w = maxX - minX, h = maxY - minY;
+  let radius = Math.min(grid * 5, Math.max(grid * 0.8, Math.sqrt(polygonArea(points)) / 5));
+  let spacing = radius * 0.62;
+  while ( ((w / spacing) * (h / spacing)) > maxPuffs * 0.75 ) {
+    spacing *= 1.15;
+    radius *= 1.15;
+  }
+  const contains = (x, y) => {
+    let inside = false;
+    for ( let i = 0, j = (points.length / 2) - 1; i < points.length / 2; j = i++ ) {
+      const xi = points[i * 2], yi = points[(i * 2) + 1], xj = points[j * 2], yj = points[(j * 2) + 1];
+      if ( ((yi > y) !== (yj > y)) && (x < (((xj - xi) * (y - yi)) / (yj - yi)) + xi) ) inside = !inside;
+    }
+    return inside;
+  };
+  const puff = (x, y, scale = 1) => ({
+    x, y,
+    size: radius * 2 * scale * (0.9 + (rnd() * 0.5)),
+    rot: rnd() * Math.PI * 2,
+    stretch: 1 + (rnd() * 0.35),
+    phase: rnd() * Math.PI * 2,
+    rnd: rnd()
+  });
+
+  const puffs = [];
+  let row = 0;
+  for ( let y = minY; y <= maxY + (spacing / 2); y += spacing * 0.87, row++ ) {
+    for ( let x = minX + ((row % 2) * spacing / 2); x <= maxX + (spacing / 2); x += spacing ) {
+      const px = x + ((rnd() - 0.5) * spacing * 0.5), py = y + ((rnd() - 0.5) * spacing * 0.5);
+      if ( contains(px, py) ) puffs.push(puff(px, py));
+    }
+  }
+  // Edge ring: smaller puffs centered on the border
+  const n = points.length / 2;
+  for ( let i = 0; i < n; i++ ) {
+    const j = (i + 1) % n;
+    const x0 = points[i * 2], y0 = points[(i * 2) + 1], x1 = points[j * 2], y1 = points[(j * 2) + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.round(len / (spacing * 0.7)));
+    for ( let s = 0; s < steps; s++ ) {
+      const f = s / steps;
+      puffs.push(puff(x0 + ((x1 - x0) * f), y0 + ((y1 - y0) * f), 0.7));
+    }
+  }
+  return { radius, puffs };
+}
+
+const CLOUD_TINTS = [0xFFFFFF, 0xF4F4F6, 0xE9EBEF];
+
+/**
+ * Cloud cover over an area polygon.
+ * @param {number[]} points
+ * @param {number} level  1 = dense, 0.5 = thinned (rumor)
+ * @returns {PIXI.Container} with `puffs`, `base`, `center`, `radius` for animation
+ */
+export function buildClouds(points, level, { grid = 100, seed = "" } = {}) {
+  const c = new PIXI.Container();
+  c.eventMode = "none";
+  const { radius, puffs } = cloudLayout(points, { grid, seed });
+  const texture = getPuffTexture();
+
+  // Opaque base so nothing shows through between the puffs
+  const base = c.addChild(new PIXI.Graphics());
+  base.beginFill(0xE8E7E3, 1).drawPolygon(points).endFill();
+  base.alpha = level;
+
+  const sprites = [];
+  const shadowOffset = radius * 0.18;
+  for ( const pass of ["shadow", "light"] ) {
+    for ( const p of puffs ) {
+      const s = c.addChild(new PIXI.Sprite(texture));
+      s.anchor.set(0.5);
+      s.width = p.size * p.stretch;
+      s.height = p.size;
+      s.rotation = p.rot;
+      const shadow = pass === "shadow";
+      s.tint = shadow ? 0xB9BEC8 : CLOUD_TINTS[Math.floor(p.rnd * CLOUD_TINTS.length)];
+      s.home = { x: p.x, y: p.y + (shadow ? shadowOffset : 0) };
+      s.position.set(s.home.x, s.home.y);
+      s.baseAlpha = (shadow ? 0.55 : 0.92) * (0.35 + (0.65 * level));
+      s.alpha = s.baseAlpha;
+      s.phase = p.phase;
+      s.rnd = p.rnd;
+      sprites.push(s);
+    }
+  }
+  c.puffs = sprites;
+  c.base = base;
+  c.radius = radius;
+  const cx = points.filter((_, i) => i % 2 === 0), cy = points.filter((_, i) => i % 2 === 1);
+  c.center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
+  return c;
+}

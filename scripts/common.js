@@ -200,6 +200,15 @@ export function badgeOf(marker) {
   return null;
 }
 
+/**
+ * How thick the cloud cover over an area is: 1 while unknown, 0.5 as a rumor, 0 once known.
+ * Only for areas with the "clouds" option.
+ */
+export function cloudLevel(marker) {
+  if ( (marker.type !== "area") || !marker.clouds || !(marker.points?.length >= 6) ) return 0;
+  return { unknown: 1, rumor: 0.5 }[stateOf(marker)] ?? 0;
+}
+
 /** Markers from before v0.3 have no tier and stay always visible, so existing maps don't change. */
 export const tierOf = marker => (TIERS.includes(Number(marker.tier)) ? Number(marker.tier) : 1);
 

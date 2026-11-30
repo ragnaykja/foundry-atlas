@@ -131,7 +131,9 @@
       "QuestSecret": "Geheim",
       "AddQuest": "Auftrag hinzufügen",
       "Shared": "Mit der Gruppe teilen",
-      "SharedHint": "Sonst siehst nur du diese Notiz."
+      "SharedHint": "Sonst siehst nur du diese Notiz.",
+      "Clouds": "Wolken, solange unbekannt",
+      "CloudsHint": "Spieler sehen das Gebiet unter Wolken, solange es unbekannt ist. Bei „Gerücht“ lichten sie sich, beim Aufdecken ziehen sie für alle sichtbar ab."
     },
     "Note": {
       "TitleNew": "Notiz setzen",

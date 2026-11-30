@@ -134,6 +134,7 @@ function buildConfigForm(m) {
   // --- Discovery
   const discovery = [
     field(t("Config.State"), select("state", STATES, state, "States"), t("Config.StateHint")),
+    m.type === "area" ? field(t("Config.Clouds"), checkbox("clouds", !!m.clouds), t("Config.CloudsHint")) : "",
     `<fieldset class="atlas-rumor-fields" ${state === "rumor" ? "" : "hidden"}>
       <legend><i class="fa-solid ${STATE_ICONS.rumor}"></i> ${t("States.rumor")}</legend>
       ${field(t("Config.RumorName"), text("rumorName", m.rumorName, `placeholder="${t("Rumor.Default")}"`))}
@@ -314,6 +315,7 @@ export async function editMarker(marker, { isNew = false } = {}) {
   updated.tier = Number(updated.tier);
   if ( marker.type === "pin" ) updated.rumorFuzzy = !!result.rumorFuzzy;
   if ( marker.type === "route" ) updated.showTravel = !!result.showTravel;
+  if ( marker.type === "area" ) updated.clouds = !!result.clouds;
   if ( (updated.type === "label") && !updated.name?.trim() ) return; // an empty label has nothing to show
   if ( stateOf(updated) === "rumor" ) ensureRumorOffset(updated);
   rememberStyle(updated);
