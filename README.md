@@ -24,6 +24,14 @@ Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sof
 - Gebiete und Beschriftungen sind anklickbar, wenn die Ebene *Kartenmarker* aktiv ist. So blockieren sie sonst keine Token.
 - Markerliste über die Szenensteuerung.
 
+## Installation
+
+In Foundry unter *Add-on-Module → Modul installieren* diese Manifest-URL einfügen:
+
+```
+https://github.com/ragnaykja/foundry-atlas/releases/latest/download/module.json
+```
+
 ## Installation (Entwicklung)
 
 Den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
