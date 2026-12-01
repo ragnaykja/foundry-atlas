@@ -109,13 +109,13 @@ export class AtlasMarkerLayer extends BaseLayer {
   };
 
   /**
-   * How opaque clouds are for this user: players always see them solid. The GM sees through
-   * them with GM vision, and almost completely while painting the fog.
+   * How opaque clouds are for this user. Players always see them solid. The GM sees through
+   * them with GM vision, and always while painting the fog (with the same opacity).
    */
   get cloudAlpha() {
     if ( !game.user.isGM ) return 1;
-    if ( this.active && (this.currentTool in BRUSH_TOOLS) ) return 0.12;
-    return setting("gmVision") ? (Number(setting("gmCloudOpacity")) || 0.3) : 1;
+    const painting = this.active && (this.currentTool in BRUSH_TOOLS);
+    return (painting || setting("gmVision")) ? (Number(setting("gmCloudOpacity")) || 0.3) : 1;
   }
 
   get currentTool() {

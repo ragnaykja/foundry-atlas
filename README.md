@@ -49,7 +49,7 @@ Jeder Marker hat einen Wissensstand:
 
 - **Wolken über Gebieten:** Mit der Option „Wolken, solange unbekannt“ (Tab *Entdeckung*) sehen Spieler ein unbekanntes Gebiet unter einer Wolkendecke. Bei „Gerücht“ lichten sich die Wolken, beim Aufdecken ziehen sie für alle sichtbar ab.
 - **Wolkennebel:** Ein Kriegsnebel aus Wolken über der ganzen Karte. Mit dem Pinsel „Wolken wegwischen“ legst du Teile frei (die Wolken wehen davon), mit „Wolken malen“ deckst du wieder zu. `[` / `]` ändern die Pinselgröße, `Strg+Z` nimmt den letzten Strich zurück. Der Knopf „Wolkennebel“ bedeckt alles oder lässt alle Wolken abziehen. Bekannte Marker bleiben über dem Nebel lesbar.
-- **GM-Sicht:** Der Umschalter mit dem Auge macht Gebietswolken und Wolkennebel für den GM durchscheinend (Deckkraft in den Moduleinstellungen); ausgeschaltet sieht der GM genau die Spielersicht. Beim Malen mit dem Nebel-Pinsel werden die Wolken automatisch fast durchsichtig.
+- **GM-Sicht:** Der Umschalter mit dem Auge macht Gebietswolken und Wolkennebel für den GM durchscheinend (Deckkraft in den Moduleinstellungen); ausgeschaltet sieht der GM genau die Spielersicht. Beim Malen mit dem Nebel-Pinsel gilt dieselbe Deckkraft, auch wenn die GM-Sicht aus ist. Spieler sehen die Wolken immer voll deckend.
 - Rechtsklick auf einen Marker (als GM, auf jeder Ebene) öffnet das Schnellmenü zum Aufdecken. In der Markerliste geht das über das Status-Symbol.
 - Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
 
