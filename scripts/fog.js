@@ -1,5 +1,5 @@
 import { compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, getPuffTexture, cloudLayout, CLOUD_TINTS } from "./draw.js";
+import { getBrushTexture, getPuffTexture, cloudLayout, CLOUD_TINTS, setGroupAlpha } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -147,7 +147,7 @@ export class CloudFog {
 
     const cover = new PIXI.Container();
     cover.eventMode = "none";
-    cover.alpha = canvas[LAYER_NAME]?.cloudAlpha ?? 1;
+    setGroupAlpha(cover, canvas[LAYER_NAME]?.cloudAlpha ?? 1);
     cover.radius = radius;
     this.root.addChild(cover);
     this.cover = cover;
@@ -467,12 +467,12 @@ export class CloudFog {
     if ( !game.user.isGM || !this.root ) return;
     this.#endStroke({ save: false });
     const fog = getFog();
-    // The first stroke switches the fog on: clearing starts from a full cover, painting from a clear map
-    this.pendingInitial = fog.enabled ? null : (mode === "reveal" ? "full" : "empty");
+    // Without fog there is nothing to clear; painting clouds starts the fog on a clear map
+    if ( !fog.enabled && (mode === "reveal") ) return ui.notifications.info(t("Notify.FogNone"));
+    this.pendingInitial = fog.enabled ? null : "empty";
     if ( this.pendingInitial && (!this.cover || this.dissolving || (this.initial !== this.pendingInitial)) ) {
       this.#build(this.pendingInitial);
       this.#applyAll([]);
-      if ( this.pendingInitial === "full" ) this.#rollIn();
     }
     if ( !this.cover ) return;
     const r = Math.round(this.radius);
@@ -515,7 +515,7 @@ export class CloudFog {
     const fog = getFog();
     if ( !fog.enabled ) {
       fog.enabled = true;
-      fog.initial = this.pendingInitial ?? "full";
+      fog.initial = this.pendingInitial ?? "empty";
       fog.strokes = [];
     }
     fog.strokes.push(stroke);

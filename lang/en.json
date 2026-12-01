@@ -163,7 +163,8 @@
       "DeleteConfirm": "Really delete “{name}”?",
       "NeedGM": "A GM must be online to save notes.",
       "VertexHint": "Drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click the shape again to open its settings.",
-      "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke. The first stroke turns the cloud fog on for this scene."
+      "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke.",
+      "FogNone": "There is no cloud fog here yet. Cover the map with the “Cloud fog” button or paint clouds with “Paint clouds”."
     },
     "List": {
       "Title": "Atlas",

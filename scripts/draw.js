@@ -603,3 +603,35 @@ export function setCloudLevel(cover, level) {
   cover.base.alpha = level;
   for ( const s of cover.puffs ) setPuffLevel(s, level);
 }
+
+/**
+ * Make a whole container translucent as one picture. Plain `alpha` applies to every child on
+ * its own, so many overlapping cloud puffs would add up to nearly solid again.
+ * Uses an alpha filter only while translucent (players see clouds solid, without the filter).
+ */
+export function setGroupAlpha(container, alpha) {
+  if ( !container || container.destroyed ) return;
+  container.groupAlpha = alpha;
+  if ( alpha >= 0.999 ) {
+    if ( container.alphaFilter ) {
+      container.filters = null;
+      container.alphaFilter = null;
+    }
+    container.alpha = 1;
+    return;
+  }
+  const AlphaFilter = PIXI.AlphaFilter ?? PIXI.filters?.AlphaFilter;
+  if ( !AlphaFilter ) {
+    container.alpha = alpha;
+    return;
+  }
+  if ( !container.alphaFilter ) {
+    container.alphaFilter = new AlphaFilter(alpha);
+    container.alphaFilter.resolution = canvas.app.renderer.resolution; // stay sharp on HiDPI screens
+    container.filters = [container.alphaFilter];
+    // Filter the visible screen instead of measuring hundreds of puffs every frame
+    container.filterArea = canvas.app.renderer.screen;
+  }
+  container.alpha = 1;
+  container.alphaFilter.alpha = alpha;
+}

@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -92,8 +92,10 @@ export class AtlasMarkerLayer extends BaseLayer {
     // GM vision: ease the clouds toward the wanted opacity
     const target = this.cloudAlpha;
     for ( const cover of covers ) {
-      const a = cover.alpha + ((target - cover.alpha) * 0.15);
-      cover.alpha = Math.abs(a - target) < 0.005 ? target : a;
+      const current = cover.groupAlpha ?? 1;
+      if ( current === target ) continue;
+      const a = current + ((target - current) * 0.15);
+      setGroupAlpha(cover, Math.abs(a - target) < 0.005 ? target : a);
     }
     for ( const cover of covers ) {
       if ( cover.dissolving || !cover.puffs ) continue;
@@ -432,7 +434,7 @@ export class AtlasMarkerLayer extends BaseLayer {
         console.error(`${MODULE_ID} | Could not draw clouds for ${m.id}`, err);
         continue;
       }
-      cover.alpha = this.cloudAlpha;
+      setGroupAlpha(cover, this.cloudAlpha);
       this.clouds.addChild(cover);
       cover.markerId = m.id;
       if ( before > level ) this.#dissolveClouds(cover, before, level);
