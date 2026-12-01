@@ -93,6 +93,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       if ( cover.dissolving || !cover.puffs ) continue;
       const r = cover.radius;
       for ( const s of cover.puffs ) {
+        if ( s.animating || (s.visible === false) ) continue;
         s.x = s.rest.x + (Math.sin((time * 0.13) + s.phase) * r * 0.07);
         s.y = s.rest.y + (Math.cos((time * 0.1) + (s.phase * 1.3)) * r * 0.05);
       }

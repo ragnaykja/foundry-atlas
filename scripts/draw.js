@@ -480,12 +480,12 @@ function polygonArea(points) {
  * puffs along the edges, which soften the border. Pure geometry, no PIXI objects.
  * @returns {{radius: number, puffs: {x: number, y: number, size: number, rot: number, stretch: number, phase: number, rnd: number}[]}}
  */
-export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320 } = {}) {
+export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, radius: fixedRadius } = {}) {
   const rnd = seededRandom(seed);
   const xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2 === 1);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const w = maxX - minX, h = maxY - minY;
-  let radius = Math.min(grid * 5, Math.max(grid * 0.8, Math.sqrt(polygonArea(points)) / 5));
+  let radius = fixedRadius ?? Math.min(grid * 5, Math.max(grid * 0.8, Math.sqrt(polygonArea(points)) / 5));
   let spacing = radius * 0.62;
   while ( ((w / spacing) * (h / spacing)) > maxPuffs * 0.75 ) {
     spacing *= 1.15;
@@ -531,7 +531,7 @@ export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320 } = 
   return { radius, puffs };
 }
 
-const CLOUD_TINTS = [0xFFFFFF, 0xF4F4F6, 0xE9EBEF];
+export const CLOUD_TINTS = [0xFFFFFF, 0xF4F4F6, 0xE9EBEF];
 
 /**
  * Cloud cover over an area polygon.

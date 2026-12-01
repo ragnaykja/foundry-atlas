@@ -1,22 +1,41 @@
 import { compat, t, getFog, saveFog } from "./common.js";
-import { buildClouds, getBrushTexture, getPuffTexture, setCloudLevel, setPuffLevel } from "./draw.js";
+import { getBrushTexture, getPuffTexture, cloudLayout, CLOUD_TINTS } from "./draw.js";
 
 /*
- * Cloud fog: a cloud cover over the whole scene. The GM paints clouds away (or back) with a
- * soft brush. The strokes are stored in the scene flags and replayed into a mask texture;
- * new strokes fade in on every client, and revealing brushes blow little cloud wisps away.
+ * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
+ * cover of unknown areas. The GM paints clouds away (or back) with a brush. Every puff whose
+ * center the brush touches drifts away (or rolls in), so the border is always made of clouds.
+ * An opaque base below the puffs keeps the map hidden between them; it is cut out with a
+ * mask that reaches a bit further than the brush, so the edge stays fluffy.
+ * The strokes are stored in the scene flags; new strokes animate on every client.
  */
 
 /** Tools of the fog brush, and the stroke mode they paint. */
 export const BRUSH_TOOLS = { fogReveal: "reveal", fogCover: "cover" };
 
-/** Mask texture never gets larger than this on its longest side (it is soft anyway). */
+/** Mask texture never gets larger than this on its longest side (it only shapes the base). */
 const MASK_MAX_SIZE = 2048;
-const STROKE_FADE = 1200;
-const WISP_TIME = 1700;
+/** Most puffs a scene gets; larger scenes get larger puffs. */
+const MAX_PUFFS = 2200;
+const PUFF_TIME = 1500;
+const BASE_FADE = 1200;
+const WIND = { x: 0.6, y: -0.15 };
+const BASE_COLOR = 0xE8E7E3;
 
 /** Brush radius in scene pixels; remembered for the session. */
 let brushRadius = null;
+
+const ease = q => 1 - Math.pow(1 - q, 2.2);
+const lerp = (a, b, q) => a + ((b - a) * q);
+
+/** Distance from a point to a segment, and the nearest point on it. */
+function segmentDistance(px, py, x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const len2 = (dx * dx) + (dy * dy);
+  const f = len2 ? Math.max(0, Math.min(1, (((px - x0) * dx) + ((py - y0) * dy)) / len2)) : 0;
+  const nx = x0 + (f * dx), ny = y0 + (f * dy);
+  return { d: Math.hypot(px - nx, py - ny), nx, ny };
+}
 
 export class CloudFog {
 
@@ -27,17 +46,23 @@ export class CloudFog {
   constructor(root, cursor) {
     this.root = root;
     this.cursor = cursor;
-    /** @type {PIXI.Container|null} */
+    /** @type {PIXI.Container|null} Has `puffs` (sprites) and `radius`, for the idle drift of the layer. */
     this.cover = null;
-    this.wisps = null;
+    this.base = null;
     this.mask = null;
     this.initial = null;
-    /** Ids of the strokes painted into the mask. */
-    this.shown = new Set();
-    this.strokes = [];
+    /** Cloud puffs: {x, y, sprites, on, target, ox, oy, a, g, anim, dx, dy, rnd} */
+    this.puffs = [];
+    this.buckets = new Map();
+    this.cell = 100;
+    this.R = 100;
+    /** Ids of the strokes applied, in order. */
+    this.shown = [];
     /** Stroke being painted right now (GM only, not saved yet). */
     this.active = null;
     this.animations = new Set();
+    this.moving = new Set();
+    this.dissolving = false;
     this.brushActive = false;
   }
 
@@ -46,12 +71,12 @@ export class CloudFog {
   }
 
   get radius() {
-    brushRadius ??= this.grid * 1.5;
+    brushRadius ??= this.grid * 2;
     return brushRadius;
   }
 
   /* -------------------------------------------- */
-  /*  Building                                    */
+  /*  Refresh from the scene flags                */
   /* -------------------------------------------- */
 
   /**
@@ -62,7 +87,7 @@ export class CloudFog {
   refresh(fog, { animate = true } = {}) {
     if ( !this.root || this.root.destroyed ) return;
     if ( !fog.enabled && !this.active ) {
-      if ( this.cover && !this.cover.dissolving ) {
+      if ( this.cover && !this.dissolving ) {
         if ( animate ) this.#dissolve();
         else this.#clear();
       }
@@ -72,79 +97,152 @@ export class CloudFog {
     const strokes = [...fog.strokes];
     if ( this.active && !strokes.some(s => s.id === this.active.id) ) strokes.push(this.active);
 
-    const rebuild = !this.cover || this.cover.dissolving || (this.initial !== fog.initial)
-      || [...this.shown].some(id => !strokes.some(s => s.id === id));
-    if ( rebuild ) {
-      const fadeIn = animate && (!this.cover || this.cover.dissolving);
-      this.#build(fog.initial, strokes);
-      if ( fadeIn ) this.#fadeIn();
+    if ( !this.cover || this.dissolving ) {
+      this.#build(fog.initial);
+      this.#applyAll(strokes);
+      if ( animate ) this.#rollIn();
+      else this.#sync({ animate: false });
       return;
     }
-    const added = strokes.filter(s => !this.shown.has(s.id));
-    this.strokes = strokes;
-    for ( const stroke of added ) {
-      const stamps = this.#addStamps(stroke);
-      this.shown.add(stroke.id);
-      if ( !animate ) continue;
-      for ( const s of stamps ) s.alpha = 0;
-      this.#fadeStamps(stamps);
-      this.wispCarry = 0;
-      if ( stroke.mode === "reveal" ) this.#blowWisps(stroke.pts, stroke.r);
+
+    // Strokes are only ever appended, unless something was undone or reset
+    const prefix = strokes.slice(0, this.shown.length).map(s => s.id);
+    const appended = (this.initial === fog.initial) && (prefix.length === this.shown.length)
+      && prefix.every((id, i) => id === this.shown[i]);
+    if ( appended ) {
+      for ( const stroke of strokes.slice(this.shown.length) ) {
+        const stamps = this.#addStamps(stroke);
+        if ( animate ) this.#fadeStamps(stamps);
+        this.#applyStroke(stroke);
+        this.shown.push(stroke.id);
+      }
     }
+    else {
+      // Undo or reset: replay everything. When clouds come back, cut the base in only after
+      // the puffs have mostly rolled in, so no bare base shows up first.
+      const before = this.puffs.filter(p => p.on).length;
+      this.#setBase(fog.initial);
+      this.#applyAll(strokes, { render: false });
+      const growing = this.puffs.filter(p => p.target).length > before;
+      this.#sync({ animate });
+      if ( animate && growing ) this.#animate(PUFF_TIME * 0.6, () => {}, () => this.#renderMask());
+      else this.#renderMask();
+      return;
+    }
+    this.#sync({ animate });
     this.#renderMask();
   }
 
-  #build(initial, strokes) {
+  /* -------------------------------------------- */
+  /*  Building                                    */
+  /* -------------------------------------------- */
+
+  #build(initial) {
     this.#clear();
-    const r = canvas.dimensions.sceneRect;
-    const rect = [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
-    const cover = buildClouds(rect, 1, { grid: this.grid, seed: `${canvas.scene.id}-fog`, maxPuffs: 700 });
+    const rect = canvas.dimensions.sceneRect;
+    const points = [rect.x, rect.y, rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height];
+    const { radius, puffs } = cloudLayout(points, { grid: this.grid, seed: `${canvas.scene.id}-fog`, maxPuffs: MAX_PUFFS, radius: this.grid * 0.9 });
+    this.R = radius;
+    this.cell = radius * 2;
+
+    const cover = new PIXI.Container();
+    cover.eventMode = "none";
     cover.alpha = game.user.isGM ? 0.4 : 1;
-    cover.isFog = true;
+    cover.radius = radius;
     this.root.addChild(cover);
     this.cover = cover;
 
-    // Mask: white = clouds, transparent = clear. Covers the scene plus the puffs reaching over its edge.
-    const margin = cover.radius * 1.6;
-    const box = { x: r.x - margin, y: r.y - margin, width: r.width + (margin * 2), height: r.height + (margin * 2) };
+    // Opaque base, cut out by the mask
+    const base = cover.addChild(new PIXI.Graphics());
+    base.beginFill(BASE_COLOR, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
+    this.base = base;
+
+    const margin = radius * 2;
+    const box = { x: rect.x - margin, y: rect.y - margin, width: rect.width + (margin * 2), height: rect.height + (margin * 2) };
     const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
     const stage = new PIXI.Container();
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
-    const base = stage.addChild(new PIXI.Graphics());
-    if ( initial === "full" ) base.beginFill(0xFFFFFF, 1).drawRect(box.x, box.y, box.width, box.height).endFill();
+    const fill = stage.addChild(new PIXI.Graphics());
     const stamps = stage.addChild(new PIXI.Container());
-    const sprite = this.root.addChild(new PIXI.Sprite(rt));
+    const sprite = cover.addChild(new PIXI.Sprite(rt));
     sprite.position.set(box.x, box.y);
     sprite.scale.set(1 / k);
-    cover.mask = sprite;
-    this.mask = { rt, stage, stamps, sprite };
+    base.mask = sprite;
+    this.mask = { rt, stage, fill, stamps, sprite, box };
 
-    this.wisps = this.root.addChild(new PIXI.Container());
+    // Puffs: a shadow and a light sprite each, shadows below all lights
+    const texture = getPuffTexture();
+    const shadows = cover.addChild(new PIXI.Container());
+    const lights = cover.addChild(new PIXI.Container());
+    const shadowOffset = radius * 0.18;
+    const sprites = [];
+    this.puffs = puffs.map(p => {
+      const puff = { x: p.x, y: p.y, rnd: p.rnd, on: false, target: false, ox: 0, oy: 0, a: 0, g: 1, anim: null, dx: 0, dy: 0, sprites: [] };
+      for ( const shadow of [true, false] ) {
+        const s = (shadow ? shadows : lights).addChild(new PIXI.Sprite(texture));
+        s.anchor.set(0.5);
+        s.width = p.size * p.stretch;
+        s.height = p.size;
+        s.rotation = p.rot;
+        s.tint = shadow ? 0xB9BEC8 : CLOUD_TINTS[Math.floor(p.rnd * CLOUD_TINTS.length)];
+        s.home = { x: p.x, y: p.y + (shadow ? shadowOffset : 0) };
+        s.rest = { ...s.home };
+        s.fullAlpha = shadow ? 0.55 : 0.92;
+        s.fullScale = { x: s.scale.x, y: s.scale.y };
+        s.phase = p.phase;
+        puff.sprites.push(s);
+        sprites.push(s);
+      }
+      this.#applyPuff(puff);
+      const key = this.#cellKey(p.x, p.y);
+      if ( !this.buckets.has(key) ) this.buckets.set(key, []);
+      this.buckets.get(key).push(puff);
+      return puff;
+    });
+    cover.puffs = sprites;
+    canvas.app.ticker.add(this.#puffTick);
+    this.#setBase(initial);
+  }
+
+  /** Base fill of the mask: everything covered ("full") or nothing ("empty"). Clears all strokes. */
+  #setBase(initial) {
+    const { fill, stamps, box } = this.mask;
+    fill.clear();
+    if ( initial === "full" ) fill.beginFill(0xFFFFFF, 1).drawRect(box.x, box.y, box.width, box.height).endFill();
+    for ( const s of stamps.removeChildren() ) s.destroy();
     this.initial = initial;
-    this.strokes = strokes;
-    this.shown = new Set();
+    this.shown = [];
+  }
+
+  /** Re-apply all strokes from the initial state (puffs then animate to the result). */
+  #applyAll(strokes, { render = true } = {}) {
+    for ( const p of this.puffs ) p.target = this.initial === "full";
     for ( const stroke of strokes ) {
       this.#addStamps(stroke);
-      this.shown.add(stroke.id);
+      this.#applyStroke(stroke);
+      this.shown.push(stroke.id);
     }
-    this.#renderMask();
+    if ( render ) this.#renderMask();
   }
 
   #clear() {
     this.#stopAnimations();
-    this.cover?.destroy({ children: true });
-    this.wisps?.destroy({ children: true });
+    canvas.app?.ticker.remove(this.#puffTick);
+    this.moving.clear();
     if ( this.mask ) {
-      this.mask.sprite.destroy();
+      this.base.mask = null;
       this.mask.stage.destroy({ children: true });
       this.mask.rt.destroy(true);
     }
-    this.cover = this.wisps = this.mask = null;
+    this.cover?.destroy({ children: true });
+    this.cover = this.base = this.mask = null;
+    this.puffs = [];
+    this.buckets = new Map();
     this.initial = null;
-    this.shown = new Set();
-    this.strokes = [];
+    this.shown = [];
+    this.dissolving = false;
   }
 
   destroy() {
@@ -155,30 +253,135 @@ export class CloudFog {
   }
 
   /* -------------------------------------------- */
-  /*  Mask                                        */
+  /*  Which puffs a stroke touches                */
   /* -------------------------------------------- */
 
-  /** Brush stamps along a stroke path. */
+  #cellKey(x, y) {
+    return `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}`;
+  }
+
+  /** Mark the puffs a stroke touches as covered or cleared (from point index `from` on). */
+  #applyStroke(stroke, from = 0) {
+    const cover = stroke.mode === "cover";
+    const r = stroke.r;
+    const pts = stroke.pts;
+    const segment = (x0, y0, x1, y1) => {
+      const cx0 = Math.floor((Math.min(x0, x1) - r) / this.cell), cx1 = Math.floor((Math.max(x0, x1) + r) / this.cell);
+      const cy0 = Math.floor((Math.min(y0, y1) - r) / this.cell), cy1 = Math.floor((Math.max(y0, y1) + r) / this.cell);
+      for ( let cx = cx0; cx <= cx1; cx++ ) {
+        for ( let cy = cy0; cy <= cy1; cy++ ) {
+          for ( const p of this.buckets.get(`${cx},${cy}`) ?? [] ) {
+            const { d, nx, ny } = segmentDistance(p.x, p.y, x0, y0, x1, y1);
+            if ( d > r ) continue;
+            p.target = cover;
+            // Cleared puffs drift away from the brush, with the wind
+            const len = d || 1;
+            p.dx = (d ? (p.x - nx) / len : (Math.random() - 0.5)) + WIND.x;
+            p.dy = (d ? (p.y - ny) / len : (Math.random() - 0.5)) + WIND.y;
+          }
+        }
+      }
+    };
+    if ( (from === 0) && (pts.length >= 2) ) segment(pts[0], pts[1], pts[0], pts[1]);
+    for ( let i = Math.max(2, from); i < pts.length; i += 2 ) segment(pts[i - 2], pts[i - 1], pts[i], pts[i + 1]);
+  }
+
+  /* -------------------------------------------- */
+  /*  Puff animation                              */
+  /* -------------------------------------------- */
+
+  /** Let every puff whose target changed drift away or roll in. */
+  #sync({ animate = true, spread = 300 } = {}) {
+    const now = performance.now();
+    for ( const p of this.puffs ) {
+      if ( p.target === p.on ) continue;
+      p.on = p.target;
+      if ( !animate ) {
+        Object.assign(p, p.on ? { ox: 0, oy: 0, a: 1, g: 1 } : { ox: 0, oy: 0, a: 0, g: 1 });
+        p.anim = null;
+        this.moving.delete(p);
+        this.#applyPuff(p, { rest: true });
+        continue;
+      }
+      if ( p.on && (p.a <= 0.01) ) {
+        // Roll in from a little way off
+        const angle = p.rnd * Math.PI * 2;
+        Object.assign(p, { ox: Math.cos(angle) * this.R * 1.5, oy: Math.sin(angle) * this.R * 1.5, a: 0, g: 1.5 });
+      }
+      const dist = this.R * (1.6 + (p.rnd * 2));
+      p.anim = {
+        start: now,
+        delay: p.rnd * spread,
+        duration: PUFF_TIME * (0.8 + (p.rnd * 0.4)),
+        from: { ox: p.ox, oy: p.oy, a: p.a, g: p.g },
+        to: p.on ? { ox: 0, oy: 0, a: 1, g: 1 } : { ox: p.dx * dist, oy: p.dy * dist, a: 0, g: 1.6 }
+      };
+      for ( const s of p.sprites ) s.animating = true;
+      this.moving.add(p);
+    }
+  }
+
+  #puffTick = () => {
+    if ( !this.moving.size ) return;
+    const now = performance.now();
+    for ( const p of this.moving ) {
+      const { start, delay, duration, from, to } = p.anim;
+      const q = Math.max(0, Math.min(1, (now - start - delay) / duration));
+      const e = ease(q);
+      p.ox = lerp(from.ox, to.ox, e);
+      p.oy = lerp(from.oy, to.oy, e);
+      p.a = lerp(from.a, to.a, e);
+      p.g = lerp(from.g, to.g, e);
+      const done = q >= 1;
+      this.#applyPuff(p, { rest: done });
+      if ( !done ) continue;
+      p.anim = null;
+      this.moving.delete(p);
+    }
+  };
+
+  #applyPuff(p, { rest = false } = {}) {
+    for ( const s of p.sprites ) {
+      s.position.set(s.home.x + p.ox, s.home.y + p.oy);
+      s.alpha = s.fullAlpha * p.a;
+      s.scale.set(s.fullScale.x * p.g, s.fullScale.y * p.g);
+      s.visible = p.a > 0.005;
+      if ( rest ) {
+        s.rest = { x: s.position.x, y: s.position.y };
+        s.animating = false;
+      }
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  Mask of the base                            */
+  /* -------------------------------------------- */
+
+  /**
+   * Brush stamps along a stroke path. Clearing cuts the base out a bit wider than the brush,
+   * so the puffs left at the border lie over the map (fluffy edge); covering fills it a bit
+   * narrower, so the new puffs hide the base's edge.
+   */
   #addStamps(stroke, from = 0) {
     if ( !this.mask ) return [];
     const texture = getBrushTexture();
+    const reveal = stroke.mode === "reveal";
+    const r = reveal ? stroke.r + (this.R * 0.9) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.6));
     const out = [];
     const add = (x, y) => {
       const s = this.mask.stamps.addChild(new PIXI.Sprite(texture));
       s.anchor.set(0.5);
       s.position.set(x, y);
-      s.width = s.height = stroke.r * 2;
-      s.blendMode = stroke.mode === "reveal" ? PIXI.BLEND_MODES.ERASE : PIXI.BLEND_MODES.NORMAL;
-      s.strokeId = stroke.id;
+      s.width = s.height = r * 2;
+      s.blendMode = reveal ? PIXI.BLEND_MODES.ERASE : PIXI.BLEND_MODES.NORMAL;
       out.push(s);
     };
     const p = stroke.pts;
-    const step = Math.max(2, stroke.r * 0.3);
+    const step = Math.max(2, r * 0.3);
     if ( from === 0 ) add(p[0], p[1]);
     for ( let i = Math.max(2, from); i < p.length; i += 2 ) {
       const x0 = p[i - 2], y0 = p[i - 1], dx = p[i] - x0, dy = p[i + 1] - y0;
-      const len = Math.hypot(dx, dy);
-      const n = Math.max(1, Math.ceil(len / step));
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / step));
       for ( let j = 1; j <= n; j++ ) add(x0 + ((dx * j) / n), y0 + ((dy * j) / n));
     }
     return out;
@@ -190,7 +393,7 @@ export class CloudFog {
   }
 
   /* -------------------------------------------- */
-  /*  Animations                                  */
+  /*  Whole-cover animations                      */
   /* -------------------------------------------- */
 
   #animate(duration, step, done) {
@@ -216,91 +419,43 @@ export class CloudFog {
     this.animations.clear();
   }
 
-  /** New strokes from another client fade into the mask. */
+  /** Base stamps of strokes from another client fade in. */
   #fadeStamps(stamps) {
-    this.#animate(STROKE_FADE, p => {
-      const a = 1 - Math.pow(1 - p, 2);
-      for ( const s of stamps ) if ( !s.destroyed ) s.alpha = a;
+    for ( const s of stamps ) s.alpha = 0;
+    this.#animate(BASE_FADE, p => {
+      for ( const s of stamps ) if ( !s.destroyed ) s.alpha = ease(p);
       this.#renderMask();
     });
   }
 
-  /** The cover appears: clouds roll in from the outside. */
-  #fadeIn() {
-    const cover = this.cover;
-    if ( !cover ) return;
-    const target = cover.alpha;
-    cover.dissolving = true;
-    setCloudLevel(cover, 0);
-    this.#animate(2400, p => {
-      if ( cover.destroyed ) return;
-      cover.alpha = target * Math.min(1, p * 2);
-      cover.base.alpha = Math.max(0, (p - 0.5) * 2);
-      for ( const s of cover.puffs ) {
-        const delay = s.rnd * 0.25;
-        const q = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
-        setPuffLevel(s, 1 - Math.pow(1 - q, 2.2));
-      }
-    }, () => {
-      if ( cover.destroyed ) return;
-      setCloudLevel(cover, 1);
-      cover.dissolving = false;
+  /** The cover appears: clouds roll in, the base follows once they are mostly there. */
+  #rollIn() {
+    const base = this.base;
+    base.alpha = 0;
+    this.#sync({ animate: true, spread: 900 });
+    this.#animate(PUFF_TIME + 900, p => {
+      if ( !base.destroyed ) base.alpha = Math.max(0, (p - 0.4) / 0.6);
     });
   }
 
-  /** The whole cover drifts away, then the fog is removed. */
+  /** The whole cover drifts away from the middle, then the fog is removed. */
   #dissolve() {
-    const cover = this.cover;
-    cover.dissolving = true;
-    this.#animate(3600, p => {
-      if ( cover.destroyed ) return;
-      cover.base.alpha = 1 - Math.min(1, p / 0.35);
-      for ( const s of cover.puffs ) {
-        const delay = s.rnd * 0.25;
-        const q = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
-        setPuffLevel(s, 1 - (1 - Math.pow(1 - q, 2.2)));
-      }
-    }, () => {
-      if ( this.cover === cover ) this.#clear();
-    });
-  }
-
-  /** Little cloud wisps blown away along a revealing stroke. */
-  #blowWisps(pts, r, from = 0) {
-    if ( !this.wisps || (this.initial === "empty") ) return;
-    const texture = getPuffTexture();
-    const alpha = game.user.isGM ? 0.45 : 0.9;
-    const spacing = r * 0.9;
-    let carry = this.wispCarry ?? 0;
-    const spawn = (x, y) => {
-      const w = this.wisps.addChild(new PIXI.Sprite(texture));
-      w.anchor.set(0.5);
-      const size = r * (1.2 + (Math.random() * 0.8));
-      w.width = size * (1 + (Math.random() * 0.4));
-      w.height = size;
-      w.rotation = Math.random() * Math.PI * 2;
-      w.position.set(x, y);
-      const angle = Math.random() * Math.PI * 2;
-      const dist = r * (1.2 + (Math.random() * 1.6));
-      const dx = (Math.cos(angle) * dist) + (r * 1.2), dy = (Math.sin(angle) * dist) - (r * 0.3);
-      const sx = w.scale.x, sy = w.scale.y;
-      this.#animate(WISP_TIME * (0.8 + (Math.random() * 0.4)), p => {
-        if ( w.destroyed ) return;
-        const e = 1 - Math.pow(1 - p, 2);
-        w.position.set(x + (dx * e), y + (dy * e));
-        w.alpha = alpha * (1 - p) * Math.min(1, p * 6);
-        w.scale.set(sx * (1 + (0.7 * e)), sy * (1 + (0.7 * e)));
-      }, () => w.destroy());
-    };
-    if ( (from === 0) && (pts.length >= 2) ) spawn(pts[0], pts[1]);
-    for ( let i = Math.max(2, from); i < pts.length; i += 2 ) {
-      const x0 = pts[i - 2], y0 = pts[i - 1], dx = pts[i] - x0, dy = pts[i + 1] - y0;
-      const len = Math.hypot(dx, dy);
-      let d = spacing - carry;
-      for ( ; d <= len; d += spacing ) spawn(x0 + ((dx * d) / len), y0 + ((dy * d) / len));
-      carry = len - (d - spacing);
+    this.dissolving = true;
+    const rect = canvas.dimensions.sceneRect;
+    const cx = rect.x + (rect.width / 2), cy = rect.y + (rect.height / 2);
+    for ( const p of this.puffs ) {
+      const len = Math.hypot(p.x - cx, p.y - cy) || 1;
+      p.dx = ((p.x - cx) / len) + WIND.x;
+      p.dy = ((p.y - cy) / len) + WIND.y;
+      p.target = false;
     }
-    this.wispCarry = carry;
+    this.#sync({ animate: true, spread: 900 });
+    const base = this.base;
+    this.#animate(PUFF_TIME * 1.2 + 900, p => {
+      if ( !base.destroyed ) base.alpha = Math.max(0, 1 - (p / 0.35));
+    }, () => {
+      if ( this.dissolving ) this.#clear();
+    });
   }
 
   /* -------------------------------------------- */
@@ -312,18 +467,20 @@ export class CloudFog {
     if ( !game.user.isGM || !this.root ) return;
     this.#endStroke({ save: false });
     const fog = getFog();
-    // The first stroke switches the fog on: revealing starts from a full cover, painting from a clear map
+    // The first stroke switches the fog on: clearing starts from a full cover, painting from a clear map
     this.pendingInitial = fog.enabled ? null : (mode === "reveal" ? "full" : "empty");
-    if ( this.pendingInitial && (!this.cover || this.cover.dissolving || (this.initial !== this.pendingInitial)) ) {
-      this.#build(this.pendingInitial, []);
+    if ( this.pendingInitial && (!this.cover || this.dissolving || (this.initial !== this.pendingInitial)) ) {
+      this.#build(this.pendingInitial);
+      this.#applyAll([]);
+      if ( this.pendingInitial === "full" ) this.#rollIn();
     }
+    if ( !this.cover ) return;
     const r = Math.round(this.radius);
     this.active = { id: foundry.utils.randomID(), mode, r, pts: [Math.round(pos.x), Math.round(pos.y)] };
-    this.wispCarry = 0;
     this.#addStamps(this.active);
-    this.shown.add(this.active.id);
-    this.strokes.push(this.active);
-    if ( mode === "reveal" ) this.#blowWisps(this.active.pts, r);
+    this.#applyStroke(this.active);
+    this.shown.push(this.active.id);
+    this.#sync();
     this.#renderMask();
     window.addEventListener("pointermove", this.#onStrokeMove);
     window.addEventListener("pointerup", this.#onStrokeUp);
@@ -331,7 +488,7 @@ export class CloudFog {
 
   #onStrokeMove = event => {
     const stroke = this.active;
-    if ( !stroke ) return;
+    if ( !stroke || !this.cover ) return;
     const p = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
     this.#drawCursor(p);
     const pts = stroke.pts;
@@ -339,7 +496,8 @@ export class CloudFog {
     const from = pts.length;
     pts.push(Math.round(p.x), Math.round(p.y));
     this.#addStamps(stroke, from);
-    if ( stroke.mode === "reveal" ) this.#blowWisps(pts, stroke.r, from);
+    this.#applyStroke(stroke, from);
+    this.#sync();
     this.#renderMask();
   };
 
@@ -422,7 +580,7 @@ export class CloudFog {
     if ( !grow ) return;
     event.preventDefault();
     event.stopPropagation();
-    brushRadius = Math.min(this.grid * 15, Math.max(this.grid * 0.2, this.radius * grow));
+    brushRadius = Math.min(this.grid * 15, Math.max(this.grid * 0.6, this.radius * grow));
     this.#drawCursor(canvas.mousePosition);
   };
 }
