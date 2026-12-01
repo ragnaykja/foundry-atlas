@@ -203,8 +203,10 @@ export class CloudFog {
       const look = puffLook(p, this.grid);
       const s = layer.addChild(new PIXI.Sprite(look.texture));
       s.anchor.set(0.5);
-      s.width = p.size * p.stretch;
-      s.height = p.size;
+      // Mix of large billows and smaller puffs instead of an even pattern
+      const scale = 0.7 + (((p.phase * 7.3) % 1) * 0.8);
+      s.width = p.size * p.stretch * scale;
+      s.height = p.size * scale;
       s.rotation = p.rot;
       s.tint = look.tint;
       s.home = { x: p.x, y: p.y };

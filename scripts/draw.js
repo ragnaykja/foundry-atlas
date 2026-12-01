@@ -431,29 +431,38 @@ function makePuffTexture(index) {
   cnv.width = cnv.height = size;
   const ctx = cnv.getContext("2d");
 
-  // A few large, soft lumps: an irregular outline without a bubbly inside
+  // A few large, soft lumps: an irregular outline without a bubbly inside. Each lump is lit
+  // from the upper left (the same light that casts the cloud shadows to the lower right).
   const lumps = 5 + Math.floor(rnd() * 3);
+  const shapes = [];
   for ( let i = 0; i < lumps; i++ ) {
     const angle = rnd() * Math.PI * 2;
     const dist = Math.sqrt(rnd()) * size * 0.17;
-    const x = c + (Math.cos(angle) * dist);
-    const y = c + (Math.sin(angle) * dist * 0.75);
-    const r = size * (0.22 + (rnd() * 0.1));
-    const g = ctx.createRadialGradient(x, y - (r * 0.12), 0, x, y, r);
-    g.addColorStop(0, "rgba(255,255,255,0.75)");
-    g.addColorStop(0.5, "rgba(248,249,251,0.55)");
-    g.addColorStop(0.85, "rgba(228,232,238,0.18)");
-    g.addColorStop(1, "rgba(220,225,232,0)");
+    shapes.push({
+      x: c + (Math.cos(angle) * dist),
+      y: c + (Math.sin(angle) * dist * 0.75),
+      r: size * (0.2 + (rnd() * 0.12))
+    });
+  }
+  // Lower lumps first, so the upper ones (catching the light) sit in front
+  shapes.sort((a, b) => b.y - a.y);
+  for ( const { x, y, r } of shapes ) {
+    const g = ctx.createRadialGradient(x - (r * 0.32), y - (r * 0.38), 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.95)");
+    g.addColorStop(0.45, "rgba(244,246,249,0.8)");
+    g.addColorStop(0.8, "rgba(222,227,235,0.35)");
+    g.addColorStop(1, "rgba(210,216,226,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
 
-  // Soft grey underside
+  // Shaded side towards the lower right
   ctx.globalCompositeOperation = "source-atop";
-  const under = ctx.createLinearGradient(0, size * 0.35, 0, size * 0.85);
-  under.addColorStop(0, "rgba(150,158,172,0)");
-  under.addColorStop(1, "rgba(150,158,172,0.32)");
-  ctx.fillStyle = under;
+  const shade = ctx.createLinearGradient(size * 0.25, size * 0.2, size * 0.85, size * 0.9);
+  shade.addColorStop(0, "rgba(120,130,150,0)");
+  shade.addColorStop(0.6, "rgba(120,130,150,0.08)");
+  shade.addColorStop(1, "rgba(110,120,142,0.28)");
+  ctx.fillStyle = shade;
   ctx.fillRect(0, 0, size, size);
 
   // Fade out towards the edge so puffs never show a hard border
@@ -468,7 +477,7 @@ function makePuffTexture(index) {
 
 /** Brightest and darkest cloud color. */
 /** Neutral cloud colors (brightest top, darkest valley, opaque base), used without a map image. */
-const NEUTRAL_PALETTE = { light: [255, 255, 255], dark: [158, 167, 183], base: [220, 223, 229] };
+const NEUTRAL_PALETTE = { light: [255, 255, 255], dark: [146, 156, 176], base: [218, 222, 229] };
 let palette = NEUTRAL_PALETTE;
 
 const toInt = rgb => (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
@@ -494,7 +503,7 @@ export function setCloudPalette(mapRGB) {
   const max = Math.max(...mapRGB, 1);
   const hue = mapRGB.map(v => Math.round(200 + ((v / max) * 55)));
   const light = mixRGB([255, 254, 250], hue, 0.12);
-  const dark = mixRGB([160, 169, 187], mixRGB(hue, [70, 80, 100], 0.55), 0.3);
+  const dark = mixRGB([146, 156, 176], mixRGB(hue, [70, 80, 100], 0.55), 0.3);
   palette = { light, dark, base: mixRGB(light, dark, 0.3) };
 }
 
@@ -535,7 +544,7 @@ export function sampleMapColor() {
  * Shadow the clouds cast on the map: light from the upper left, so clouds seem to float.
  * Offset in grid squares; the shadow's opacity follows the cover's base.
  */
-export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.26, x: 0.35, y: 0.5, blur: 0.3 };
+export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.36, x: 0.55, y: 0.75, blur: 0.45 };
 
 /** Blur filter in either PIXI namespace, sized in scene pixels. */
 export function makeBlur(strength) {
@@ -551,11 +560,11 @@ export function makeBlur(strength) {
  * grey parts form large connected masses instead of random speckles.
  */
 export function cloudShade(x, y, grid = 100) {
-  const f = 1 / (grid * 7);
+  const f = 1 / (grid * 6);
   const n = (0.5 * Math.sin((x * f) + 1.3) * Math.sin((y * f * 1.2) + 0.4))
     + (0.3 * Math.sin(((x + y) * f * 1.9) + 2.1))
     + (0.2 * Math.sin(((x - (y * 0.6)) * f * 3.7) + 5.2));
-  return Math.max(0, Math.min(1, 0.55 + (n * 1.05)));
+  return Math.max(0, Math.min(1, 0.55 + (n * 1.3)));
 }
 
 /**
