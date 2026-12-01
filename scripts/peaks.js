@@ -13,7 +13,9 @@ import { seededRandom, puffLook, getPuffTexture, makeBlur, CLOUD_CAST, setGroupA
 const FOOT_START = 0.6;
 /** Shadow cast onto the clouds: offset/blur in grid squares, flattened and leaning away from the light. */
 const SHADOW = { alpha: 0.38, x: 0.45, y: 0.05, blur: 0.2, flatten: 0.6, lean: -1.1 };
-const MASK_MAX_SIZE = 1024;
+const MASK_MAX_SIZE = 1536;
+/** Softness of the summit and flank edge, in grid squares. */
+const EDGE_SOFT = 0.05;
 
 let footFade = null;
 
@@ -98,12 +100,17 @@ export class CloudPeaks {
 
     // Mask: the outline cut hard (summit and flanks stay crisp); the foot is eaten away by
     // cloud shapes, denser towards the bottom, so it sinks unevenly into the clouds
-    const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
+    // Small peaks get a finer mask (up to 3×), so the edge stays smooth when zoomed in
+    const k = Math.min(3, MASK_MAX_SIZE / Math.max(box.width, box.height));
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
     const stage = new PIXI.Container();
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
-    stage.addChild(new PIXI.Graphics()).beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
+    const outline = stage.addChild(new PIXI.Graphics());
+    outline.beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
+    // A slight blur takes the hard pixel step off the edge without blurring the summit away
+    const edge = makeBlur(grid * EDGE_SOFT * k);
+    if ( edge ) outline.filters = [edge];
     const rnd = seededRandom(`peak-${peak.id}`);
     const R = grid * 0.4;
     const footTop = top + (height * FOOT_START);
