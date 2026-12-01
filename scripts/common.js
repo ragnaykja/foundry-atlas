@@ -263,6 +263,7 @@ export function deleteMarker(id, scene = canvas.scene) {
  * @property {"reveal"|"cover"} mode
  * @property {number} r     Brush radius in scene pixels
  * @property {number[]} pts Flat [x0,y0,x1,y1,...] path
+ * @property {number[][]} [cells]  Whole grid cells instead of a path: one flat outline each
  */
 
 /** @returns {{enabled: boolean, initial: "full"|"empty", strokes: FogStroke[]}} */
@@ -271,7 +272,9 @@ export function getFog(scene = canvas.scene) {
   return {
     enabled: !!fog.enabled,
     initial: fog.initial === "empty" ? "empty" : "full",
-    strokes: Array.isArray(fog.strokes) ? fog.strokes.filter(s => s?.id && Array.isArray(s.pts) && (s.r > 0)) : []
+    strokes: Array.isArray(fog.strokes)
+      ? fog.strokes.filter(s => s?.id && (Array.isArray(s.cells) || (Array.isArray(s.pts) && (s.pts.length >= 2) && (s.r > 0))))
+      : []
   };
 }
 

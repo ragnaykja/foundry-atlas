@@ -231,6 +231,10 @@
       "gmCloudOpacity": {
         "Name": "GM vision: cloud opacity",
         "Hint": "How clearly all GMs see area clouds and the cloud fog with GM vision on (eye button in the map marker toolbar). Applies to the whole world. Players always see the clouds solid."
+      },
+      "exploreRadius": {
+        "Name": "Exploring: party sight range (squares)",
+        "Hint": "When a token owned by a player moves, the cloud fog drifts away along its way within this radius – also when it is placed. 0 = off. Only on scenes with cloud fog."
       }
     },
     "Unnamed": "(unnamed)",
@@ -251,7 +255,10 @@
       "Keys": "Keys: [ and ] size · Ctrl+Z undo",
       "Undo": "Undo",
       "ConfirmCover": "Cover the whole scene with clouds? All previous strokes are lost.",
-      "ConfirmClear": "Let all clouds drift away and remove the cloud fog? All strokes are lost."
+      "ConfirmClear": "Let all clouds drift away and remove the cloud fog? All strokes are lost.",
+      "ShapeFree": "Free brush",
+      "ShapeHex": "Hex cells",
+      "ShapeSquare": "Grid cells"
     },
     "Peak": {
       "NoBackground": "This scene has no background image – peaks need a map image.",

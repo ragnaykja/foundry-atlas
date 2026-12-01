@@ -4,6 +4,7 @@ import { MarkerList } from "./list.js";
 import { handleReveal, enhanceRevealChat } from "./discovery.js";
 import { handleNoteRequest } from "./notes.js";
 import { showFogDialog } from "./fog.js";
+import { initExploration } from "./explore.js";
 
 const refreshVisibility = () => {
   canvas?.[LAYER_NAME]?.updateVisibility();
@@ -36,6 +37,9 @@ Hooks.once("init", () => {
   register("lodScale", Number, 1, { range: { min: 0.2, max: 3, step: 0.1 }, onChange: refreshVisibility });
   register("travelPerDay", Number, 24, { onChange: () => canvas?.[LAYER_NAME]?.refreshMarkers() });
 
+  // Exploring: player tokens uncover the cloud fog around their way (grid squares, 0 = off)
+  register("exploreRadius", Number, 0, { range: { min: 0, max: 10, step: 0.5 } });
+
   // Players
   register("allowPlayerNotes", Boolean, true, { requiresReload: true });
 
@@ -60,6 +64,8 @@ Hooks.once("init", () => {
     default: [],
     onChange: refreshVisibility
   });
+
+  initExploration();
 
   // Reveal messages in chat pan to the place when clicked
   const chatHook = (game.release?.generation ?? 12) >= 13 ? "renderChatMessageHTML" : "renderChatMessage";

@@ -231,6 +231,10 @@
       "gmCloudOpacity": {
         "Name": "GM-Sicht: Deckkraft der Wolken",
         "Hint": "Wie deutlich alle GMs Gebietswolken und Wolkennebel bei aktiver GM-Sicht sehen (Augen-Knopf in der Kartenmarker-Leiste). Gilt für die ganze Welt. Spieler sehen die Wolken immer voll deckend."
+      },
+      "exploreRadius": {
+        "Name": "Erkunden: Sichtweite der Gruppe (Felder)",
+        "Hint": "Bewegt sich ein Token, der einem Spieler gehört, ziehen die Wolken des Wolkennebels entlang seines Wegs in diesem Umkreis ab – auch beim Platzieren. 0 = aus. Nur auf Szenen mit Wolkennebel."
       }
     },
     "Unnamed": "(ohne Namen)",
@@ -251,7 +255,10 @@
       "Keys": "Tasten: [ und ] Größe · Strg+Z rückgängig",
       "Undo": "Rückgängig",
       "ConfirmCover": "Die ganze Szene mit Wolken bedecken? Alle bisherigen Striche gehen verloren.",
-      "ConfirmClear": "Alle Wolken abziehen lassen und den Wolkennebel entfernen? Alle Striche gehen verloren."
+      "ConfirmClear": "Alle Wolken abziehen lassen und den Wolkennebel entfernen? Alle Striche gehen verloren.",
+      "ShapeFree": "Freier Pinsel",
+      "ShapeHex": "Hexfelder",
+      "ShapeSquare": "Felder"
     },
     "Peak": {
       "NoBackground": "Diese Szene hat kein Hintergrundbild – Gipfel brauchen ein Kartenbild.",

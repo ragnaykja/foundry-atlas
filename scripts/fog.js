@@ -39,6 +39,89 @@ export function setBrushRadius(r) {
   FogBrushPanel.refresh();
 }
 
+/* -------------------------------------------- */
+/*  Grid cells (hex crawl brush)                */
+/* -------------------------------------------- */
+
+/** Brush shape: "free" circles or whole grid "cells"; remembered for the session. */
+let brushShape = "free";
+
+/** Whether the scene's grid has cells the brush can snap to (v12+ grid API, not gridless). */
+export function gridCellsSupported() {
+  const g = canvas.grid;
+  return !!g && !g.isGridless && (typeof g.getOffset === "function") && (typeof g.getVertices === "function");
+}
+
+export const getBrushShape = () => (gridCellsSupported() ? brushShape : "free");
+
+export function setBrushShape(shape) {
+  brushShape = shape === "cells" ? "cells" : "free";
+  canvas[LAYER_NAME]?.fog?.redrawCursor();
+  FogBrushPanel.refresh();
+}
+
+/** The grid cell at a scene point: a key and its outline as a flat point list. */
+function cellAt(pos) {
+  if ( !gridCellsSupported() ) return null;
+  const offset = canvas.grid.getOffset({ x: pos.x, y: pos.y });
+  const vertices = canvas.grid.getVertices(offset);
+  if ( !vertices?.length ) return null;
+  return { key: `${offset.i},${offset.j}`, pts: vertices.flatMap(v => [Math.round(v.x), Math.round(v.y)]) };
+}
+
+/** Center, outer and inner radius of a cell outline. */
+function cellInfo(pts) {
+  const n = pts.length / 2;
+  let x = 0, y = 0;
+  for ( let i = 0; i < n; i++ ) {
+    x += pts[i * 2] / n;
+    y += pts[(i * 2) + 1] / n;
+  }
+  let outer = 0;
+  for ( let i = 0; i < n; i++ ) outer = Math.max(outer, Math.hypot(pts[i * 2] - x, pts[(i * 2) + 1] - y));
+  return { x, y, outer, inner: outer * Math.cos(Math.PI / n) };
+}
+
+function insidePolygon(x, y, pts) {
+  let inside = false;
+  for ( let i = 0, j = (pts.length / 2) - 1; i < pts.length / 2; j = i++ ) {
+    const xi = pts[i * 2], yi = pts[(i * 2) + 1], xj = pts[j * 2], yj = pts[(j * 2) + 1];
+    if ( ((yi > y) !== (yj > y)) && (x < ((((xj - xi) * (y - yi)) / (yj - yi)) + xi)) ) inside = !inside;
+  }
+  return inside;
+}
+
+/* -------------------------------------------- */
+/*  Saving strokes                              */
+/* -------------------------------------------- */
+
+/** Fog changes run one after another, so quick moves and brushing never overwrite each other. */
+let fogQueue = Promise.resolve();
+
+function queueFog(task) {
+  fogQueue = fogQueue.then(task).catch(err => console.error(`${MODULE_ID} | Could not save the cloud fog`, err));
+  return fogQueue;
+}
+
+/**
+ * Append strokes to a scene's fog.
+ * @param {object[]} strokes
+ * @param {Scene} scene
+ * @param {"full"|"empty"|null} startAs  Turn the fog on with this initial state if it is off;
+ *                                       null leaves a scene without fog alone
+ */
+export function appendFogStrokes(strokes, scene = canvas.scene, startAs = null) {
+  return queueFog(async () => {
+    const fog = getFog(scene);
+    if ( !fog.enabled ) {
+      if ( !startAs ) return;
+      Object.assign(fog, { enabled: true, initial: startAs, strokes: [] });
+    }
+    fog.strokes.push(...strokes);
+    await saveFog(fog, scene);
+  });
+}
+
 const ease = q => 1 - Math.pow(1 - q, 2.2);
 const lerp = (a, b, q) => a + ((b - a) * q);
 
@@ -309,6 +392,7 @@ export class CloudFog {
 
   /** Mark the puffs a stroke touches as covered or cleared (from point index `from` on). */
   #applyStroke(stroke, from = 0) {
+    if ( stroke.cells ) return this.#applyCells(stroke, from);
     const cover = stroke.mode === "cover";
     const r = stroke.r;
     const pts = stroke.pts;
@@ -332,6 +416,28 @@ export class CloudFog {
     };
     if ( (from === 0) && (pts.length >= 2) ) segment(pts[0], pts[1], pts[0], pts[1]);
     for ( let i = Math.max(2, from); i < pts.length; i += 2 ) segment(pts[i - 2], pts[i - 1], pts[i], pts[i + 1]);
+  }
+
+  /** Mark the puffs inside whole grid cells (from cell index `from` on). */
+  #applyCells(stroke, from = 0) {
+    const cover = stroke.mode === "cover";
+    for ( const pts of stroke.cells.slice(from) ) {
+      const info = cellInfo(pts);
+      const reach = info.outer + this.R;
+      const cx0 = Math.floor((info.x - reach) / this.cell), cx1 = Math.floor((info.x + reach) / this.cell);
+      const cy0 = Math.floor((info.y - reach) / this.cell), cy1 = Math.floor((info.y + reach) / this.cell);
+      for ( let cx = cx0; cx <= cx1; cx++ ) {
+        for ( let cy = cy0; cy <= cy1; cy++ ) {
+          for ( const p of this.buckets.get(`${cx},${cy}`) ?? [] ) {
+            if ( !insidePolygon(p.x, p.y, pts) ) continue;
+            p.target = cover;
+            const d = Math.hypot(p.x - info.x, p.y - info.y) || 1;
+            p.dx = ((p.x - info.x) / d) + WIND.x;
+            p.dy = ((p.y - info.y) / d) + WIND.y;
+          }
+        }
+      }
+    }
   }
 
   /* -------------------------------------------- */
@@ -413,6 +519,19 @@ export class CloudFog {
   #addStamps(stroke, from = 0) {
     if ( !this.mask ) return [];
     const reveal = stroke.mode === "reveal";
+    if ( stroke.cells ) {
+      // One stamp per cell: the base reaches past the cell (puffs left at its border lie over
+      // the map), the shadow stays inside it
+      const out = [];
+      for ( const pts of stroke.cells.slice(from) ) {
+        const c = cellInfo(pts);
+        const dot = { mode: stroke.mode, pts: [c.x, c.y] };
+        const baseR = reveal ? c.outer + (this.R * 1.2) : c.outer;
+        const castR = reveal ? c.inner * 0.85 : c.outer + (this.R * 0.4);
+        out.push(...this.#stampPath(this.mask, dot, baseR, 0), ...this.#stampPath(this.cast, dot, castR, 0));
+      }
+      return out;
+    }
     // Base: cut wider / fill narrower than the brush. Shadow: follows the visible cloud edge
     // (cleared: the remaining puffs reach about 0.6 puff radii into the brush; painted: the
     // new puffs reach about one puff radius beyond it).
@@ -532,8 +651,16 @@ export class CloudFog {
       this.#applyAll([]);
     }
     if ( !this.cover ) return;
-    const r = Math.round(this.radius);
-    this.active = { id: foundry.utils.randomID(), mode, r, pts: [Math.round(pos.x), Math.round(pos.y)] };
+    if ( getBrushShape() === "cells" ) {
+      const cell = cellAt(pos);
+      if ( !cell ) return;
+      this.active = { id: foundry.utils.randomID(), mode, r: 1, pts: [], cells: [cell.pts] };
+      this.activeCells = new Set([cell.key]);
+    }
+    else {
+      const r = Math.round(this.radius);
+      this.active = { id: foundry.utils.randomID(), mode, r, pts: [Math.round(pos.x), Math.round(pos.y)] };
+    }
     this.#addStamps(this.active);
     this.#applyStroke(this.active);
     this.shown.push(this.active.id);
@@ -548,6 +675,18 @@ export class CloudFog {
     if ( !stroke || !this.cover ) return;
     const p = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
     this.#drawCursor(p);
+    if ( stroke.cells ) {
+      const cell = cellAt(p);
+      if ( !cell || this.activeCells.has(cell.key) ) return;
+      this.activeCells.add(cell.key);
+      const index = stroke.cells.length;
+      stroke.cells.push(cell.pts);
+      this.#addStamps(stroke, index);
+      this.#applyStroke(stroke, index);
+      this.#sync();
+      this.#renderMask();
+      return;
+    }
     const pts = stroke.pts;
     if ( Math.hypot(p.x - pts.at(-2), p.y - pts.at(-1)) < Math.max(2, stroke.r * 0.25) ) return;
     const from = pts.length;
@@ -569,23 +708,19 @@ export class CloudFog {
       this.active = null;
       return;
     }
-    const fog = getFog();
-    if ( !fog.enabled ) {
-      fog.enabled = true;
-      fog.initial = this.pendingInitial ?? "empty";
-      fog.strokes = [];
-    }
-    fog.strokes.push(stroke);
     this.active = null;
-    await saveFog(fog);
+    await appendFogStrokes([stroke], canvas.scene, this.pendingInitial ?? "empty");
   }
 
   /** Remove the last stroke (Ctrl+Z). */
-  async undo() {
-    const fog = getFog();
-    if ( !fog.enabled || !fog.strokes.length ) return;
-    fog.strokes.pop();
-    await saveFog(fog);
+  undo() {
+    const scene = canvas.scene;
+    return queueFog(async () => {
+      const fog = getFog(scene);
+      if ( !fog.enabled || !fog.strokes.length ) return;
+      fog.strokes.pop();
+      await saveFog(fog, scene);
+    });
   }
 
   /* -------------------------------------------- */
@@ -635,6 +770,13 @@ export class CloudFog {
     if ( !g || g.destroyed || !this.brushActive || !p ) return;
     const scale = canvas.stage.scale.x;
     g.clear();
+    if ( getBrushShape() === "cells" ) {
+      const cell = cellAt(p);
+      if ( !cell ) return;
+      g.lineStyle(3 / scale, 0x000000, 0.5).drawPolygon(cell.pts);
+      g.lineStyle(1.5 / scale, 0xFFFFFF, 0.95).drawPolygon(cell.pts);
+      return;
+    }
     g.lineStyle(2 / scale, 0x000000, 0.5).drawCircle(p.x, p.y, this.radius);
     g.lineStyle(1 / scale, 0xFFFFFF, 0.95).drawCircle(p.x, p.y, this.radius);
   }
@@ -702,6 +844,7 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
     position: { width: 280, height: "auto", left: 120, top: 90 },
     actions: {
       undo: () => canvas[LAYER_NAME]?.fog?.undo(),
+      shape: (event, target) => setBrushShape(target.dataset.shape),
       cover: FogBrushPanel.#onCover,
       clear: FogBrushPanel.#onClear
     }
@@ -724,6 +867,10 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
     if ( !el ) return;
     const size = el.querySelector("[name=size]");
     if ( size && (document.activeElement !== size) ) size.value = FogBrushPanel.#sizeValue();
+    const cells = getBrushShape() === "cells";
+    if ( size ) size.disabled = cells;
+    el.querySelector(".atlas-brush-size")?.classList.toggle("disabled", cells);
+    for ( const b of el.querySelectorAll("[data-action=shape]") ) b.classList.toggle("active", b.dataset.shape === getBrushShape());
     el.querySelector(".atlas-brush-size-value").textContent = FogBrushPanel.#sizeLabel();
     const mode = el.querySelector(".atlas-brush-mode");
     if ( mode ) mode.innerHTML = FogBrushPanel.#modeHTML();
@@ -749,9 +896,15 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
     root.className = "atlas-brush";
     root.innerHTML = `
       <div class="atlas-brush-mode">${FogBrushPanel.#modeHTML()}</div>
-      <label class="atlas-brush-row">
+      ${gridCellsSupported() ? `<div class="atlas-brush-shapes">
+        <button type="button" data-action="shape" data-shape="free" class="${getBrushShape() === "free" ? "active" : ""}">
+          <i class="fa-solid fa-paintbrush"></i> ${t("Brush.ShapeFree")}</button>
+        <button type="button" data-action="shape" data-shape="cells" class="${getBrushShape() === "cells" ? "active" : ""}">
+          <i class="fa-solid fa-table-cells"></i> ${t(canvas.grid?.isHexagonal ? "Brush.ShapeHex" : "Brush.ShapeSquare")}</button>
+      </div>` : ""}
+      <label class="atlas-brush-row atlas-brush-size ${getBrushShape() === "cells" ? "disabled" : ""}">
         <span>${t("Brush.Size")}</span>
-        <input type="range" name="size" min="1" max="30" step="0.5" value="${FogBrushPanel.#sizeValue()}">
+        <input type="range" name="size" min="1" max="30" step="0.5" value="${FogBrushPanel.#sizeValue()}" ${getBrushShape() === "cells" ? "disabled" : ""}>
         <output class="atlas-brush-size-value">${FogBrushPanel.#sizeLabel()}</output>
       </label>
       <p class="hint">${t("Brush.Keys")}</p>
