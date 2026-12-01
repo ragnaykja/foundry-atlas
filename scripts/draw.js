@@ -524,11 +524,13 @@ export function buildClouds(points, level, { grid = 100, seed = "" } = {}) {
   c.eventMode = "none";
   const { radius, puffs } = cloudLayout(points, { grid, seed });
   const texture = getPuffTexture();
+  const cx = points.filter((_, i) => i % 2 === 0), cy = points.filter((_, i) => i % 2 === 1);
+  const center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
+  const wind = { x: 0.6, y: -0.15 };
 
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
   base.beginFill(0xE8E7E3, 1).drawPolygon(points).endFill();
-  base.alpha = level;
 
   const sprites = [];
   const shadowOffset = radius * 0.18;
@@ -542,18 +544,42 @@ export function buildClouds(points, level, { grid = 100, seed = "" } = {}) {
       const shadow = pass === "shadow";
       s.tint = shadow ? 0xB9BEC8 : CLOUD_TINTS[Math.floor(p.rnd * CLOUD_TINTS.length)];
       s.home = { x: p.x, y: p.y + (shadow ? shadowOffset : 0) };
-      s.position.set(s.home.x, s.home.y);
-      s.baseAlpha = (shadow ? 0.55 : 0.92) * (0.35 + (0.65 * level));
-      s.alpha = s.baseAlpha;
+      s.fullAlpha = shadow ? 0.55 : 0.92;
+      s.fullScale = { x: s.scale.x, y: s.scale.y };
       s.phase = p.phase;
       s.rnd = p.rnd;
+      // Where this puff drifts when the cover disappears completely
+      let dx = s.home.x - center.x, dy = s.home.y - center.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const dist = radius * (2.5 + (p.rnd * 2.5));
+      s.drift = { x: ((dx / len) + wind.x) * dist, y: ((dy / len) + wind.y) * dist };
       sprites.push(s);
     }
   }
   c.puffs = sprites;
   c.base = base;
   c.radius = radius;
-  const cx = points.filter((_, i) => i % 2 === 0), cy = points.filter((_, i) => i % 2 === 1);
-  c.center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
+  c.center = center;
+  setCloudLevel(c, level);
   return c;
+}
+
+/**
+ * Put a cloud puff into the look of a cover level (1 = closed, 0.5 = thinned rumor, 0 = gone).
+ * The look depends only on the level, so a rebuilt cover matches an animated one exactly.
+ */
+export function setPuffLevel(s, level) {
+  const gone = 1 - level;
+  s.rest = { x: s.home.x + (s.drift.x * gone), y: s.home.y + (s.drift.y * gone) };
+  s.position.set(s.rest.x, s.rest.y);
+  s.alpha = s.fullAlpha * level;
+  const grow = 1 + (0.6 * gone);
+  s.scale.set(s.fullScale.x * grow, s.fullScale.y * grow);
+}
+
+/** Put a whole cloud cover into the look of a level. */
+export function setCloudLevel(cover, level) {
+  cover.level = level;
+  cover.base.alpha = level;
+  for ( const s of cover.puffs ) setPuffLevel(s, level);
 }

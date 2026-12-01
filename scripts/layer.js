@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -90,8 +90,8 @@ export class AtlasMarkerLayer extends BaseLayer {
       if ( cover.dissolving || !cover.puffs ) continue;
       const r = cover.radius;
       for ( const s of cover.puffs ) {
-        s.x = s.home.x + (Math.sin((time * 0.13) + s.phase) * r * 0.07);
-        s.y = s.home.y + (Math.cos((time * 0.1) + (s.phase * 1.3)) * r * 0.05);
+        s.x = s.rest.x + (Math.sin((time * 0.13) + s.phase) * r * 0.07);
+        s.y = s.rest.y + (Math.cos((time * 0.1) + (s.phase * 1.3)) * r * 0.05);
       }
     }
   };
@@ -395,6 +395,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       // The GM sees through the clouds
       if ( game.user.isGM ) cover.alpha = 0.35;
       this.clouds.addChild(cover);
+      cover.markerId = m.id;
       if ( before > level ) this.#dissolveClouds(cover, before, level);
     }
   }
@@ -402,42 +403,32 @@ export class AtlasMarkerLayer extends BaseLayer {
   /** Clouds drift outward and fade, from `from` to `to` cover (0 = fully gone). */
   #dissolveClouds(cover, from, to) {
     cover.dissolving = true;
-    const share = 1 - (to / from); // how much of the cover disappears
-    const duration = 3200;
+    const duration = 3200 * Math.max(0.6, from - to);
     const start = performance.now();
-    const { center, radius } = cover;
-    const wind = { x: 0.6, y: -0.15 };
-    for ( const s of cover.puffs ) {
-      let dx = s.home.x - center.x, dy = s.home.y - center.y;
-      const len = Math.hypot(dx, dy) || 1;
-      dx = (dx / len) + wind.x;
-      dy = (dy / len) + wind.y;
-      const dist = radius * (2.5 + (s.rnd * 2.5)) * share;
-      s.drift = { x: dx * dist, y: dy * dist, delay: s.rnd * 0.25, scale: s.scale.x };
-    }
-    const baseFrom = cover.base.alpha;
+    const levelAt = q => from + ((to - from) * (1 - Math.pow(1 - q, 2.2)));
     const tick = () => {
       if ( cover.destroyed ) return this.#stopAnimation(tick);
       const p = Math.min(1, (performance.now() - start) / duration);
-      cover.base.alpha = baseFrom * (1 - (Math.min(1, p / 0.35) * share));
+      // The opaque base clears first, so the map shows between the drifting puffs
+      cover.base.alpha = from + ((to - from) * Math.min(1, p / 0.35));
       for ( const s of cover.puffs ) {
-        const q = Math.max(0, Math.min(1, (p - s.drift.delay) / (1 - s.drift.delay)));
-        const e = 1 - Math.pow(1 - q, 2.2);
-        s.position.set(s.home.x + (s.drift.x * e), s.home.y + (s.drift.y * e));
-        s.alpha = s.baseAlpha * (1 - (e * share));
-        s.scale.set(s.drift.scale * (1 + (0.6 * e * share)));
+        const delay = s.rnd * 0.25;
+        const q = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
+        setPuffLevel(s, levelAt(q));
       }
+      // Remember the visible level, so a re-render mid-animation continues from here
+      cover.level = levelAt(Math.min(1, p / 0.9));
+      if ( cover.level > 0 ) this.#cloudLevels?.set(cover.markerId, cover.level);
+      else this.#cloudLevels?.delete(cover.markerId);
       if ( p < 1 ) return;
       this.#stopAnimation(tick);
       if ( to <= 0 ) {
+        this.#cloudLevels?.delete(cover.markerId);
         cover.destroy({ children: true });
         return;
       }
-      // Thinned out (rumor): rest at the new positions
-      for ( const s of cover.puffs ) {
-        s.home = { x: s.x, y: s.y };
-        s.baseAlpha = s.alpha;
-      }
+      cover.level = to;
+      this.#cloudLevels?.set(cover.markerId, to);
       cover.dissolving = false;
     };
     this.#animations.add(tick);
