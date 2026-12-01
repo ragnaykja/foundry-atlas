@@ -69,7 +69,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( !this.active || (this.currentTool !== "select") ) this.deselect();
     this.applyInteractivity();
     this.updateVisibility();
-    this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS));
+    this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
   };
 
   /** Marker whose points are being edited (routes, areas, curved labels). */

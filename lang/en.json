@@ -240,6 +240,16 @@
       "Help": "Use the brushes to wipe clouds away or paint them back. Players see each stroke as soon as you release it; for you the clouds stay translucent.",
       "CoverAll": "Cover everything",
       "ClearAll": "Clear everything"
+    },
+    "Brush": {
+      "Title": "Cloud brush",
+      "Size": "Size",
+      "SizeValue": "Ø {n} squares",
+      "Opacity": "Opacity (GM)",
+      "Keys": "Keys: [ and ] size · Ctrl+Z undo",
+      "Undo": "Undo",
+      "ConfirmCover": "Cover the whole scene with clouds? All previous strokes are lost.",
+      "ConfirmClear": "Let all clouds drift away and remove the cloud fog? All strokes are lost."
     }
   }
 }

@@ -334,3 +334,15 @@
 }
 .atlas-markers-list .atlas-list-name small { opacity: 0.55; font-size: 11px; margin-left: auto; }
 .atlas-markers-list .atlas-list-row.off { opacity: 0.45; }
+
+/* Cloud brush panel */
+.atlas-brush-panel .window-content { padding: 10px; }
+.atlas-brush { display: flex; flex-direction: column; gap: 8px; }
+.atlas-brush-mode { font-weight: bold; display: flex; align-items: center; gap: 6px; }
+.atlas-brush-row { display: grid; grid-template-columns: 6.5em 1fr 4.5em; align-items: center; gap: 6px; }
+.atlas-brush-row input[type=range] { width: 100%; margin: 0; }
+.atlas-brush-row output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.atlas-brush .hint { margin: 0; font-size: 0.85em; opacity: 0.75; }
+.atlas-brush-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.atlas-brush-buttons button { margin: 0; white-space: nowrap; }
+.atlas-brush-buttons button[data-action=undo] { grid-column: 1 / -1; }

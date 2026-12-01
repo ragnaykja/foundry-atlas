@@ -409,24 +409,90 @@ export function drawArea(c, points, m, { rumor = false } = {}) {
 /*  Clouds over unknown areas                   */
 /* -------------------------------------------- */
 
-let puffTexture = null;
+const PUFF_VARIANTS = 6;
+let puffTextures = null;
 
-/** Soft round cloud puff, generated once. */
-export function getPuffTexture() {
-  if ( puffTexture && !puffTexture.baseTexture?.destroyed ) return puffTexture;
-  const size = 128;
+/**
+ * Cloud puff textures, generated once: lumpy blobs made of overlapping soft balls, with bright
+ * tops and greyer edges and undersides, so a cover looks like clouds rather than cotton.
+ * @param {number} [variant]  Which of the shapes (wraps around)
+ */
+export function getPuffTexture(variant = 0) {
+  if ( !puffTextures || puffTextures[0].baseTexture?.destroyed ) {
+    puffTextures = Array.from({ length: PUFF_VARIANTS }, (_, i) => makePuffTexture(i));
+  }
+  return puffTextures[Math.abs(Math.floor(variant)) % PUFF_VARIANTS];
+}
+
+function makePuffTexture(index) {
+  const rnd = seededRandom(`atlas-puff-${index}`);
+  const size = 192, c = size / 2;
   const cnv = document.createElement("canvas");
   cnv.width = cnv.height = size;
   const ctx = cnv.getContext("2d");
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(0.5, "rgba(255,255,255,0.9)");
-  g.addColorStop(0.8, "rgba(255,255,255,0.35)");
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = g;
+
+  // A few large, soft lumps: an irregular outline without a bubbly inside
+  const lumps = 5 + Math.floor(rnd() * 3);
+  for ( let i = 0; i < lumps; i++ ) {
+    const angle = rnd() * Math.PI * 2;
+    const dist = Math.sqrt(rnd()) * size * 0.17;
+    const x = c + (Math.cos(angle) * dist);
+    const y = c + (Math.sin(angle) * dist * 0.75);
+    const r = size * (0.22 + (rnd() * 0.1));
+    const g = ctx.createRadialGradient(x, y - (r * 0.12), 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.75)");
+    g.addColorStop(0.5, "rgba(248,249,251,0.55)");
+    g.addColorStop(0.85, "rgba(228,232,238,0.18)");
+    g.addColorStop(1, "rgba(220,225,232,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  // Soft grey underside
+  ctx.globalCompositeOperation = "source-atop";
+  const under = ctx.createLinearGradient(0, size * 0.35, 0, size * 0.85);
+  under.addColorStop(0, "rgba(150,158,172,0)");
+  under.addColorStop(1, "rgba(150,158,172,0.32)");
+  ctx.fillStyle = under;
   ctx.fillRect(0, 0, size, size);
-  puffTexture = PIXI.Texture.from(cnv);
-  return puffTexture;
+
+  // Fade out towards the edge so puffs never show a hard border
+  ctx.globalCompositeOperation = "destination-in";
+  const edge = ctx.createRadialGradient(c, c, size * 0.25, c, c, size / 2);
+  edge.addColorStop(0, "rgba(0,0,0,1)");
+  edge.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, size, size);
+  return PIXI.Texture.from(cnv);
+}
+
+/** Brightest and darkest cloud color. */
+const CLOUD_LIGHT = [255, 255, 255];
+const CLOUD_DARK = [158, 167, 183];
+export const CLOUD_BASE_COLOR = 0xDCDFE5;
+
+/**
+ * Smooth brightness field over the map (0 = grey valley, 1 = bright cloud top), so bright and
+ * grey parts form large connected masses instead of random speckles.
+ */
+export function cloudShade(x, y, grid = 100) {
+  const f = 1 / (grid * 7);
+  const n = (0.5 * Math.sin((x * f) + 1.3) * Math.sin((y * f * 1.2) + 0.4))
+    + (0.3 * Math.sin(((x + y) * f * 1.9) + 2.1))
+    + (0.2 * Math.sin(((x - (y * 0.6)) * f * 3.7) + 5.2));
+  return Math.max(0, Math.min(1, 0.55 + (n * 1.05)));
+}
+
+/**
+ * Shape and color of one cloud puff: a random shape, colored by the brightness field at its
+ * place plus a little randomness.
+ */
+export function puffLook(p, grid = 100) {
+  const variant = Math.floor((p.rnd * 9973) % PUFF_VARIANTS);
+  const jitter = (((p.rnd * 7919) % 1) - 0.5) * 0.3;
+  const shade = Math.max(0, Math.min(1, cloudShade(p.x, p.y, grid) + jitter));
+  const mix = i => Math.round(CLOUD_DARK[i] + ((CLOUD_LIGHT[i] - CLOUD_DARK[i]) * shade));
+  return { texture: getPuffTexture(variant), tint: (mix(0) << 16) | (mix(1) << 8) | mix(2), alpha: 1 };
 }
 
 let brushTexture = null;
@@ -480,13 +546,13 @@ function polygonArea(points) {
  * puffs along the edges, which soften the border. Pure geometry, no PIXI objects.
  * @returns {{radius: number, puffs: {x: number, y: number, size: number, rot: number, stretch: number, phase: number, rnd: number}[]}}
  */
-export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, radius: fixedRadius } = {}) {
+export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, radius: fixedRadius, spacing: spacingFactor = 0.62 } = {}) {
   const rnd = seededRandom(seed);
   const xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2 === 1);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const w = maxX - minX, h = maxY - minY;
   let radius = fixedRadius ?? Math.min(grid * 5, Math.max(grid * 0.8, Math.sqrt(polygonArea(points)) / 5));
-  let spacing = radius * 0.62;
+  let spacing = radius * spacingFactor;
   while ( ((w / spacing) * (h / spacing)) > maxPuffs * 0.75 ) {
     spacing *= 1.15;
     radius *= 1.15;
@@ -531,7 +597,6 @@ export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, rad
   return { radius, puffs };
 }
 
-export const CLOUD_TINTS = [0xFFFFFF, 0xF4F4F6, 0xE9EBEF];
 
 /**
  * Cloud cover over an area polygon.
@@ -543,38 +608,34 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   const c = new PIXI.Container();
   c.eventMode = "none";
   const { radius, puffs } = cloudLayout(points, { grid, seed, maxPuffs });
-  const texture = getPuffTexture();
   const cx = points.filter((_, i) => i % 2 === 0), cy = points.filter((_, i) => i % 2 === 1);
   const center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
   const wind = { x: 0.6, y: -0.15 };
 
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
-  base.beginFill(0xE8E7E3, 1).drawPolygon(points).endFill();
+  base.beginFill(CLOUD_BASE_COLOR, 1).drawPolygon(points).endFill();
 
   const sprites = [];
-  const shadowOffset = radius * 0.18;
-  for ( const pass of ["shadow", "light"] ) {
-    for ( const p of puffs ) {
-      const s = c.addChild(new PIXI.Sprite(texture));
-      s.anchor.set(0.5);
-      s.width = p.size * p.stretch;
-      s.height = p.size;
-      s.rotation = p.rot;
-      const shadow = pass === "shadow";
-      s.tint = shadow ? 0xB9BEC8 : CLOUD_TINTS[Math.floor(p.rnd * CLOUD_TINTS.length)];
-      s.home = { x: p.x, y: p.y + (shadow ? shadowOffset : 0) };
-      s.fullAlpha = shadow ? 0.55 : 0.92;
-      s.fullScale = { x: s.scale.x, y: s.scale.y };
-      s.phase = p.phase;
-      s.rnd = p.rnd;
-      // Where this puff drifts when the cover disappears completely
-      let dx = s.home.x - center.x, dy = s.home.y - center.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const dist = radius * (2.5 + (p.rnd * 2.5));
-      s.drift = { x: ((dx / len) + wind.x) * dist, y: ((dy / len) + wind.y) * dist };
-      sprites.push(s);
-    }
+  for ( const p of puffs ) {
+    const look = puffLook(p, grid);
+    const s = c.addChild(new PIXI.Sprite(look.texture));
+    s.anchor.set(0.5);
+    s.width = p.size * p.stretch;
+    s.height = p.size;
+    s.rotation = p.rot;
+    s.tint = look.tint;
+    s.home = { x: p.x, y: p.y };
+    s.fullAlpha = look.alpha;
+    s.fullScale = { x: s.scale.x, y: s.scale.y };
+    s.phase = p.phase;
+    s.rnd = p.rnd;
+    // Where this puff drifts when the cover disappears completely
+    let dx = s.home.x - center.x, dy = s.home.y - center.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const dist = radius * (2.5 + (p.rnd * 2.5));
+    s.drift = { x: ((dx / len) + wind.x) * dist, y: ((dy / len) + wind.y) * dist };
+    sprites.push(s);
   }
   c.puffs = sprites;
   c.base = base;

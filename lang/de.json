@@ -240,6 +240,16 @@
       "Help": "Mit den Pinseln wischst du Wolken weg oder malst sie dazu. Spieler sehen jeden Strich, sobald du loslässt; für dich bleiben die Wolken durchscheinend.",
       "CoverAll": "Alles bedecken",
       "ClearAll": "Alles freigeben"
+    },
+    "Brush": {
+      "Title": "Wolken-Pinsel",
+      "Size": "Größe",
+      "SizeValue": "Ø {n} Felder",
+      "Opacity": "Deckkraft (GM)",
+      "Keys": "Tasten: [ und ] Größe · Strg+Z rückgängig",
+      "Undo": "Rückgängig",
+      "ConfirmCover": "Die ganze Szene mit Wolken bedecken? Alle bisherigen Striche gehen verloren.",
+      "ConfirmClear": "Alle Wolken abziehen lassen und den Wolkennebel entfernen? Alle Striche gehen verloren."
     }
   }
 }

@@ -1,5 +1,5 @@
-import { compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, getPuffTexture, cloudLayout, CLOUD_TINTS, setGroupAlpha } from "./draw.js";
+import { MODULE_ID, compat, t, setting, getFog, saveFog, LAYER_NAME } from "./common.js";
+import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, setGroupAlpha } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -15,15 +15,29 @@ export const BRUSH_TOOLS = { fogReveal: "reveal", fogCover: "cover" };
 
 /** Mask texture never gets larger than this on its longest side (it only shapes the base). */
 const MASK_MAX_SIZE = 2048;
-/** Most puffs a scene gets; larger scenes get larger puffs. */
-const MAX_PUFFS = 2200;
+/** Puff radius in grid squares: small enough to paint precisely. */
+const PUFF_RADIUS = 0.55;
+/** Most puffs a scene gets; only very large scenes get larger puffs. */
+const MAX_PUFFS = 12000;
 const PUFF_TIME = 1500;
 const BASE_FADE = 1200;
 const WIND = { x: 0.6, y: -0.15 };
-const BASE_COLOR = 0xE8E7E3;
 
 /** Brush radius in scene pixels; remembered for the session. */
 let brushRadius = null;
+
+const gridSize = () => canvas.grid?.size ?? 100;
+
+export function getBrushRadius() {
+  brushRadius ??= gridSize() * 2;
+  return brushRadius;
+}
+
+export function setBrushRadius(r) {
+  brushRadius = Math.min(gridSize() * 15, Math.max(gridSize() * 0.5, Number(r) || gridSize() * 2));
+  canvas[LAYER_NAME]?.fog?.redrawCursor();
+  FogBrushPanel.refresh();
+}
 
 const ease = q => 1 - Math.pow(1 - q, 2.2);
 const lerp = (a, b, q) => a + ((b - a) * q);
@@ -71,8 +85,7 @@ export class CloudFog {
   }
 
   get radius() {
-    brushRadius ??= this.grid * 2;
-    return brushRadius;
+    return getBrushRadius();
   }
 
   /* -------------------------------------------- */
@@ -141,7 +154,7 @@ export class CloudFog {
     this.#clear();
     const rect = canvas.dimensions.sceneRect;
     const points = [rect.x, rect.y, rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + rect.height, rect.x, rect.y + rect.height];
-    const { radius, puffs } = cloudLayout(points, { grid: this.grid, seed: `${canvas.scene.id}-fog`, maxPuffs: MAX_PUFFS, radius: this.grid * 0.9 });
+    const { radius, puffs } = cloudLayout(points, { grid: this.grid, seed: `${canvas.scene.id}-fog`, maxPuffs: MAX_PUFFS, radius: this.grid * PUFF_RADIUS, spacing: 0.8 });
     this.R = radius;
     this.cell = radius * 2;
 
@@ -154,7 +167,7 @@ export class CloudFog {
 
     // Opaque base, cut out by the mask
     const base = cover.addChild(new PIXI.Graphics());
-    base.beginFill(BASE_COLOR, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
+    base.beginFill(CLOUD_BASE_COLOR, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
     this.base = base;
 
     const margin = radius * 2;
@@ -172,29 +185,25 @@ export class CloudFog {
     base.mask = sprite;
     this.mask = { rt, stage, fill, stamps, sprite, box };
 
-    // Puffs: a shadow and a light sprite each, shadows below all lights
-    const texture = getPuffTexture();
-    const shadows = cover.addChild(new PIXI.Container());
-    const lights = cover.addChild(new PIXI.Container());
-    const shadowOffset = radius * 0.18;
+    // Puffs: one sprite each, bright and grey parts follow a smooth brightness field
+    const layer = cover.addChild(new PIXI.Container());
     const sprites = [];
     this.puffs = puffs.map(p => {
       const puff = { x: p.x, y: p.y, rnd: p.rnd, on: false, target: false, ox: 0, oy: 0, a: 0, g: 1, anim: null, dx: 0, dy: 0, sprites: [] };
-      for ( const shadow of [true, false] ) {
-        const s = (shadow ? shadows : lights).addChild(new PIXI.Sprite(texture));
-        s.anchor.set(0.5);
-        s.width = p.size * p.stretch;
-        s.height = p.size;
-        s.rotation = p.rot;
-        s.tint = shadow ? 0xB9BEC8 : CLOUD_TINTS[Math.floor(p.rnd * CLOUD_TINTS.length)];
-        s.home = { x: p.x, y: p.y + (shadow ? shadowOffset : 0) };
-        s.rest = { ...s.home };
-        s.fullAlpha = shadow ? 0.55 : 0.92;
-        s.fullScale = { x: s.scale.x, y: s.scale.y };
-        s.phase = p.phase;
-        puff.sprites.push(s);
-        sprites.push(s);
-      }
+      const look = puffLook(p, this.grid);
+      const s = layer.addChild(new PIXI.Sprite(look.texture));
+      s.anchor.set(0.5);
+      s.width = p.size * p.stretch;
+      s.height = p.size;
+      s.rotation = p.rot;
+      s.tint = look.tint;
+      s.home = { x: p.x, y: p.y };
+      s.rest = { ...s.home };
+      s.fullAlpha = look.alpha;
+      s.fullScale = { x: s.scale.x, y: s.scale.y };
+      s.phase = p.phase;
+      puff.sprites.push(s);
+      sprites.push(s);
       this.#applyPuff(puff);
       const key = this.#cellKey(p.x, p.y);
       if ( !this.buckets.has(key) ) this.buckets.set(key, []);
@@ -272,7 +281,8 @@ export class CloudFog {
         for ( let cy = cy0; cy <= cy1; cy++ ) {
           for ( const p of this.buckets.get(`${cx},${cy}`) ?? [] ) {
             const { d, nx, ny } = segmentDistance(p.x, p.y, x0, y0, x1, y1);
-            if ( d > r ) continue;
+            // Also puffs that reach well into the brush, so the gap is as large as the brush
+            if ( d > r + (this.R * 0.25) ) continue;
             p.target = cover;
             // Cleared puffs drift away from the brush, with the wind
             const len = d || 1;
@@ -366,7 +376,7 @@ export class CloudFog {
     if ( !this.mask ) return [];
     const texture = getBrushTexture();
     const reveal = stroke.mode === "reveal";
-    const r = reveal ? stroke.r + (this.R * 0.9) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.6));
+    const r = reveal ? stroke.r + (this.R * 1.2) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.3));
     const out = [];
     const add = (x, y) => {
       const s = this.mask.stamps.addChild(new PIXI.Sprite(texture));
@@ -535,9 +545,20 @@ export class CloudFog {
   /*  Brush cursor + keys                         */
   /* -------------------------------------------- */
 
-  setBrushActive(active) {
+  /**
+   * Turn the brush (cursor, keys, panel) on or off.
+   * @param {boolean} active
+   * @param {"reveal"|"cover"} [mode]
+   */
+  setBrushActive(active, mode) {
+    if ( active && (mode !== this.brushMode) ) {
+      this.brushMode = mode;
+      FogBrushPanel.refresh();
+    }
     if ( active === this.brushActive ) return;
     this.brushActive = active;
+    if ( active ) FogBrushPanel.show();
+    else FogBrushPanel.hide();
     if ( active ) {
       window.addEventListener("pointermove", this.#onCursorMove);
       window.addEventListener("keydown", this.#onKey, { capture: true });
@@ -552,6 +573,10 @@ export class CloudFog {
       window.removeEventListener("keydown", this.#onKey, { capture: true });
       this.cursor?.clear();
     }
+  }
+
+  redrawCursor() {
+    this.#drawCursor(canvas.mousePosition);
   }
 
   #onCursorMove = event => {
@@ -580,9 +605,19 @@ export class CloudFog {
     if ( !grow ) return;
     event.preventDefault();
     event.stopPropagation();
-    brushRadius = Math.min(this.grid * 15, Math.max(this.grid * 0.6, this.radius * grow));
-    this.#drawCursor(canvas.mousePosition);
+    setBrushRadius(this.radius * grow);
   };
+}
+
+/** Cover the whole scene with clouds (clouds roll in for everyone). */
+export function coverAll() {
+  return saveFog({ enabled: true, initial: "full", strokes: [] });
+}
+
+/** Let all clouds drift away and remove the fog. */
+export function clearAll() {
+  if ( !getFog().enabled ) return;
+  return saveFog({ enabled: false, initial: "full", strokes: [] });
 }
 
 /** GM dialog: cover the whole scene, or let all clouds drift away. */
@@ -600,6 +635,116 @@ export async function showFogDialog() {
     ],
     rejectClose: false
   });
-  if ( choice === "cover" ) return saveFog({ enabled: true, initial: "full", strokes: [] });
-  if ( (choice === "clear") && fog.enabled ) return saveFog({ enabled: false, initial: "full", strokes: [] });
+  if ( choice === "cover" ) return coverAll();
+  if ( choice === "clear" ) return clearAll();
+}
+
+/* -------------------------------------------- */
+/*  Brush panel                                 */
+/* -------------------------------------------- */
+
+/**
+ * Small window shown while a fog brush is active: brush size, GM cloud opacity,
+ * undo and the whole-scene actions.
+ */
+export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: `${MODULE_ID}-brush`,
+    classes: ["atlas-brush-panel"],
+    window: { title: "ATLAS.Brush.Title", icon: "fa-solid fa-paintbrush", minimizable: false, resizable: false },
+    position: { width: 280, height: "auto", left: 120, top: 90 },
+    actions: {
+      undo: () => canvas[LAYER_NAME]?.fog?.undo(),
+      cover: FogBrushPanel.#onCover,
+      clear: FogBrushPanel.#onClear
+    }
+  };
+
+  static #instance;
+
+  static show() {
+    this.#instance ??= new this();
+    if ( !this.#instance.rendered ) this.#instance.render(true);
+  }
+
+  static hide() {
+    if ( this.#instance?.rendered ) this.#instance.close({ animate: false });
+  }
+
+  /** Update the fields in place (keeps a slider smooth while it is dragged). */
+  static refresh() {
+    const el = this.#instance?.rendered ? this.#instance.element : null;
+    if ( !el ) return;
+    const size = el.querySelector("[name=size]");
+    if ( size && (document.activeElement !== size) ) size.value = FogBrushPanel.#sizeValue();
+    el.querySelector(".atlas-brush-size-value").textContent = FogBrushPanel.#sizeLabel();
+    const mode = el.querySelector(".atlas-brush-mode");
+    if ( mode ) mode.innerHTML = FogBrushPanel.#modeHTML();
+  }
+
+  /** Brush diameter in grid squares. */
+  static #sizeValue() {
+    return Math.round((getBrushRadius() * 2 / gridSize()) * 2) / 2;
+  }
+
+  static #sizeLabel() {
+    return t("Brush.SizeValue", { n: FogBrushPanel.#sizeValue() });
+  }
+
+  static #modeHTML() {
+    const mode = canvas[LAYER_NAME]?.fog?.brushMode ?? "reveal";
+    const icon = mode === "reveal" ? "fa-wind" : "fa-cloud";
+    return `<i class="fa-solid ${icon}"></i> ${t(mode === "reveal" ? "Tools.FogReveal" : "Tools.FogCover")}`;
+  }
+
+  async _renderHTML(context, options) {
+    const opacity = Number(setting("gmCloudOpacity")) || 0.3;
+    const root = document.createElement("div");
+    root.className = "atlas-brush";
+    root.innerHTML = `
+      <div class="atlas-brush-mode">${FogBrushPanel.#modeHTML()}</div>
+      <label class="atlas-brush-row">
+        <span>${t("Brush.Size")}</span>
+        <input type="range" name="size" min="1" max="30" step="0.5" value="${FogBrushPanel.#sizeValue()}">
+        <output class="atlas-brush-size-value">${FogBrushPanel.#sizeLabel()}</output>
+      </label>
+      <label class="atlas-brush-row">
+        <span>${t("Brush.Opacity")}</span>
+        <input type="range" name="opacity" min="0.05" max="1" step="0.05" value="${opacity}">
+        <output class="atlas-brush-opacity-value">${Math.round(opacity * 100)} %</output>
+      </label>
+      <p class="hint">${t("Brush.Keys")}</p>
+      <div class="atlas-brush-buttons">
+        <button type="button" data-action="undo"><i class="fa-solid fa-rotate-left"></i> ${t("Brush.Undo")}</button>
+        <button type="button" data-action="cover"><i class="fa-solid fa-cloud"></i> ${t("Fog.CoverAll")}</button>
+        <button type="button" data-action="clear"><i class="fa-solid fa-wind"></i> ${t("Fog.ClearAll")}</button>
+      </div>`;
+    return root;
+  }
+
+  _replaceHTML(result, content, options) {
+    content.replaceChildren(result);
+    const size = result.querySelector("[name=size]");
+    size.addEventListener("input", () => setBrushRadius((Number(size.value) * gridSize()) / 2));
+    const opacity = result.querySelector("[name=opacity]");
+    const opacityValue = result.querySelector(".atlas-brush-opacity-value");
+    opacity.addEventListener("input", () => {
+      opacityValue.textContent = `${Math.round(Number(opacity.value) * 100)} %`;
+      game.settings.set(MODULE_ID, "gmCloudOpacity", Number(opacity.value));
+    });
+  }
+
+  static async #onCover() {
+    const ok = await compat.DialogV2.confirm({
+      window: { title: t("Fog.CoverAll") }, content: `<p>${t("Brush.ConfirmCover")}</p>`, rejectClose: false
+    });
+    if ( ok ) await coverAll();
+  }
+
+  static async #onClear() {
+    const ok = await compat.DialogV2.confirm({
+      window: { title: t("Fog.ClearAll") }, content: `<p>${t("Brush.ConfirmClear")}</p>`, rejectClose: false
+    });
+    if ( ok ) await clearAll();
+  }
 }
