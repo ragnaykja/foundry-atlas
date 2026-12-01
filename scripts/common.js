@@ -239,6 +239,32 @@ export function deleteMarker(id, scene = canvas.scene) {
   return scene.update({ [`flags.${MODULE_ID}.${FLAG_KEY}.-=${id}`]: null });
 }
 
+/* -------------------------------------------- */
+/*  Cloud fog: a cloud cover over the whole scene, painted away with a brush  */
+/* -------------------------------------------- */
+
+/**
+ * @typedef {object} FogStroke
+ * @property {string} id
+ * @property {"reveal"|"cover"} mode
+ * @property {number} r     Brush radius in scene pixels
+ * @property {number[]} pts Flat [x0,y0,x1,y1,...] path
+ */
+
+/** @returns {{enabled: boolean, initial: "full"|"empty", strokes: FogStroke[]}} */
+export function getFog(scene = canvas.scene) {
+  const fog = scene?.getFlag(MODULE_ID, "fog") ?? {};
+  return {
+    enabled: !!fog.enabled,
+    initial: fog.initial === "empty" ? "empty" : "full",
+    strokes: Array.isArray(fog.strokes) ? fog.strokes.filter(s => s?.id && Array.isArray(s.pts) && (s.r > 0)) : []
+  };
+}
+
+export function saveFog(fog, scene = canvas.scene) {
+  return scene.update({ [`flags.${MODULE_ID}.fog`]: { enabled: !!fog.enabled, initial: fog.initial, strokes: fog.strokes } });
+}
+
 /** Categories in use on a scene, for datalists and the legend. */
 export function categoriesOf(markers) {
   const map = new Map();

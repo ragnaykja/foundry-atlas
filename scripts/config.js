@@ -266,6 +266,13 @@ function activateGlyphPicker(form) {
   }));
 }
 
+/** Number inputs that must never be saved empty: fallback if the marker has no valid value either. */
+const NUMBER_FIELDS = { iconSize: 40, fontSize: 24, lineWidth: 4, letterSpacing: 0, rotation: 0, rumorRadius: 300 };
+const NUMBER_MIN = { iconSize: 8, fontSize: 4, lineWidth: 1, rumorRadius: 0 };
+
+/** The marker as currently stored on the scene (or undefined if it was deleted). */
+const currentMarker = id => getMarkers().find(m => m.id === id);
+
 /** Read the dialog form into marker fields. */
 function readForm(button) {
   const data = foundry.utils.expandObject(new compat.FormDataExtended(button.form).object);
@@ -309,8 +316,18 @@ export async function editMarker(marker, { isNew = false } = {}) {
   if ( !result || (result === "cancel") ) return;
   if ( result === "delete" ) return confirmDelete(marker);
 
-  const previousState = stateOf(marker);
-  const updated = { ...foundry.utils.deepClone(marker), ...result };
+  // Merge onto the marker as it is now: it may have been moved or changed while the dialog was open
+  const current = isNew ? marker : (currentMarker(marker.id) ?? marker);
+  const previousState = stateOf(current);
+  for ( const [key, fallback] of Object.entries(NUMBER_FIELDS) ) {
+    if ( !(key in result) ) continue;
+    const n = Number(result[key]);
+    result[key] = (result[key] === null) || (result[key] === "") || !Number.isFinite(n)
+      ? (Number.isFinite(Number(current[key])) && (current[key] !== null) ? Number(current[key]) : fallback)
+      : n;
+    if ( key in NUMBER_MIN ) result[key] = Math.max(NUMBER_MIN[key], result[key]);
+  }
+  const updated = { ...foundry.utils.deepClone(current), ...result };
   updated.hidden = false; // legacy v0.1 flag, replaced by `state`
   updated.tier = Number(updated.tier);
   if ( marker.type === "pin" ) updated.rumorFuzzy = !!result.rumorFuzzy;
@@ -366,5 +383,6 @@ export async function editNote(note, { isNew = false } = {}) {
   });
   if ( !result || (result === "cancel") ) return;
   if ( result === "delete" ) return confirmDelete(note, () => removeNote(note));
-  await saveNote({ ...note, ...result, shared: !!result.shared });
+  const current = isNew ? note : (currentMarker(note.id) ?? note);
+  await saveNote({ ...current, ...result, shared: !!result.shared });
 }

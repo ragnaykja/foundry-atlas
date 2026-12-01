@@ -412,7 +412,7 @@ export function drawArea(c, points, m, { rumor = false } = {}) {
 let puffTexture = null;
 
 /** Soft round cloud puff, generated once. */
-function getPuffTexture() {
+export function getPuffTexture() {
   if ( puffTexture && !puffTexture.baseTexture?.destroyed ) return puffTexture;
   const size = 128;
   const cnv = document.createElement("canvas");
@@ -427,6 +427,26 @@ function getPuffTexture() {
   ctx.fillRect(0, 0, size, size);
   puffTexture = PIXI.Texture.from(cnv);
   return puffTexture;
+}
+
+let brushTexture = null;
+
+/** Round brush with a solid core and a soft edge, used to paint the fog mask. */
+export function getBrushTexture() {
+  if ( brushTexture && !brushTexture.baseTexture?.destroyed ) return brushTexture;
+  const size = 128;
+  const cnv = document.createElement("canvas");
+  cnv.width = cnv.height = size;
+  const ctx = cnv.getContext("2d");
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.55, "rgba(255,255,255,1)");
+  g.addColorStop(0.8, "rgba(255,255,255,0.45)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  brushTexture = PIXI.Texture.from(cnv);
+  return brushTexture;
 }
 
 /** Small deterministic random generator, so every client and every redraw gets the same clouds. */
@@ -519,10 +539,10 @@ const CLOUD_TINTS = [0xFFFFFF, 0xF4F4F6, 0xE9EBEF];
  * @param {number} level  1 = dense, 0.5 = thinned (rumor)
  * @returns {PIXI.Container} with `puffs`, `base`, `center`, `radius` for animation
  */
-export function buildClouds(points, level, { grid = 100, seed = "" } = {}) {
+export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } = {}) {
   const c = new PIXI.Container();
   c.eventMode = "none";
-  const { radius, puffs } = cloudLayout(points, { grid, seed });
+  const { radius, puffs } = cloudLayout(points, { grid, seed, maxPuffs });
   const texture = getPuffTexture();
   const cx = points.filter((_, i) => i % 2 === 0), cy = points.filter((_, i) => i % 2 === 1);
   const center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };

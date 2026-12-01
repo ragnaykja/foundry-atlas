@@ -9,7 +9,10 @@
       "Label": "Beschriftung setzen",
       "Curve": "Bogen-Beschriftung (Text entlang einer Linie)",
       "Note": "Eigene Notiz",
-      "List": "Legende & Markerliste"
+      "List": "Legende & Markerliste",
+      "FogReveal": "Wolken wegwischen (Pinsel)",
+      "FogCover": "Wolken malen (Pinsel)",
+      "Fog": "Wolkennebel: alles bedecken / freigeben"
     },
     "Types": {
       "pin": "Ort",
@@ -158,7 +161,8 @@
       "DeleteTitle": "Marker löschen",
       "DeleteConfirm": "„{name}“ wirklich löschen?",
       "NeedGM": "Zum Speichern von Notizen muss eine Spielleitung online sein.",
-      "VertexHint": "Punkte ziehen zum Verschieben · „+“ auf einer Kante ziehen fügt einen Punkt ein · Rechtsklick auf einen Punkt löscht ihn · erneuter Klick auf die Form öffnet die Einstellungen."
+      "VertexHint": "Punkte ziehen zum Verschieben · „+“ auf einer Kante ziehen fügt einen Punkt ein · Rechtsklick auf einen Punkt löscht ihn · erneuter Klick auf die Form öffnet die Einstellungen.",
+      "FogHint": "Ziehen zum Malen · [ und ] ändern die Pinselgröße · Strg+Z nimmt den letzten Strich zurück. Der erste Strich schaltet den Wolkennebel für diese Szene ein."
     },
     "List": {
       "Title": "Atlas",
@@ -222,6 +226,14 @@
     },
     "Unnamed": "(ohne Namen)",
     "ClickHint": "Klicken für Details",
-    "ClickHintGM": "Rechtsklick: Wissensstand"
+    "ClickHintGM": "Rechtsklick: Wissensstand",
+    "Fog": {
+      "Title": "Wolkennebel",
+      "StatusOn": "Der Wolkennebel ist auf dieser Szene aktiv.",
+      "StatusOff": "Auf dieser Szene gibt es keinen Wolkennebel.",
+      "Help": "Mit den Pinseln wischst du Wolken weg oder malst sie dazu. Spieler sehen jeden Strich, sobald du loslässt; für dich bleiben die Wolken durchscheinend.",
+      "CoverAll": "Alles bedecken",
+      "ClearAll": "Alles freigeben"
+    }
   }
 }

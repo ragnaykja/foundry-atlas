@@ -9,7 +9,10 @@
       "Label": "Place a label",
       "Curve": "Curved label (text along a line)",
       "Note": "Personal note",
-      "List": "Legend & marker list"
+      "List": "Legend & marker list",
+      "FogReveal": "Brush clouds away",
+      "FogCover": "Paint clouds",
+      "Fog": "Cloud fog: cover / clear everything"
     },
     "Types": {
       "pin": "Location",
@@ -158,7 +161,8 @@
       "DeleteTitle": "Delete marker",
       "DeleteConfirm": "Really delete “{name}”?",
       "NeedGM": "A GM must be online to save notes.",
-      "VertexHint": "Drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click the shape again to open its settings."
+      "VertexHint": "Drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click the shape again to open its settings.",
+      "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke. The first stroke turns the cloud fog on for this scene."
     },
     "List": {
       "Title": "Atlas",
@@ -222,6 +226,14 @@
     },
     "Unnamed": "(unnamed)",
     "ClickHint": "Click for details",
-    "ClickHintGM": "Right-click: discovery state"
+    "ClickHintGM": "Right-click: discovery state",
+    "Fog": {
+      "Title": "Cloud fog",
+      "StatusOn": "The cloud fog is active on this scene.",
+      "StatusOff": "This scene has no cloud fog.",
+      "Help": "Use the brushes to wipe clouds away or paint them back. Players see each stroke as soon as you release it; for you the clouds stay translucent.",
+      "CoverAll": "Cover everything",
+      "ClearAll": "Clear everything"
+    }
   }
 }

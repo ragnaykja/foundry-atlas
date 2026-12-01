@@ -12,10 +12,13 @@ const clampNum = (v, min, max, fallback) => {
 const isColor = v => /^#[0-9a-f]{6}$/i.test(String(v ?? ""));
 
 /** Whitelist the fields a player may set on their own note. */
+/** Note ids must be plain Foundry ids; anything else is rejected instead of rewritten. */
+const validId = id => (typeof id === "string") && /^[A-Za-z0-9]{1,16}$/.test(id);
+
 function sanitizeNote(input, ownerId) {
   const grid = canvas.grid?.size ?? 100;
   return {
-    id: String(input.id ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 16) || foundry.utils.randomID(),
+    id: input.id,
     type: "pin",
     owner: ownerId,
     shared: !!input.shared,
@@ -58,7 +61,8 @@ export async function handleNoteRequest(payload, senderId) {
   const userId = senderId ?? payload.userId;
   const user = game.users.get(userId);
   const scene = game.scenes.get(payload.sceneId);
-  if ( !user || !scene || !payload.note?.id ) return;
+  // The id is checked and saved exactly as sent, so the ownership check below covers the saved key
+  if ( !user || !scene || !validId(payload.note?.id) ) return;
 
   const existing = getMarkers(scene).find(m => m.id === payload.note.id);
   // Players may only touch their own notes, never GM markers

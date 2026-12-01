@@ -3,6 +3,7 @@ import { AtlasMarkerLayer } from "./layer.js";
 import { MarkerList } from "./list.js";
 import { handleReveal, enhanceRevealChat } from "./discovery.js";
 import { handleNoteRequest } from "./notes.js";
+import { showFogDialog } from "./fog.js";
 
 const refreshVisibility = () => {
   canvas?.[LAYER_NAME]?.updateVisibility();
@@ -73,6 +74,9 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "route", title: "ATLAS.Tools.Route", icon: "fa-solid fa-route", visible: isGM },
     { name: "label", title: "ATLAS.Tools.Label", icon: "fa-solid fa-font", visible: isGM },
     { name: "curve", title: "ATLAS.Tools.Curve", icon: "fa-solid fa-bezier-curve", visible: isGM },
+    { name: "fogReveal", title: "ATLAS.Tools.FogReveal", icon: "fa-solid fa-wind", visible: isGM },
+    { name: "fogCover", title: "ATLAS.Tools.FogCover", icon: "fa-solid fa-cloud", visible: isGM },
+    { name: "fog", title: "ATLAS.Tools.Fog", icon: "fa-solid fa-cloud-sun", visible: isGM, button: true, onClick: () => showFogDialog() },
     { name: "note", title: "ATLAS.Tools.Note", icon: "fa-solid fa-feather", visible: notes },
     { name: "list", title: "ATLAS.Tools.List", icon: "fa-solid fa-map", visible: true, button: true, onClick: () => MarkerList.show() }
   ];
@@ -126,8 +130,10 @@ Hooks.on("canvasPan", () => canvas?.[LAYER_NAME]?.updateVisibility());
 
 Hooks.on("updateScene", (scene, changes) => {
   if ( scene !== canvas.scene ) return;
-  if ( !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}`) ) return;
-  canvas[LAYER_NAME]?.refreshMarkers();
+  const layer = canvas[LAYER_NAME];
+  if ( foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.fog`) ) layer?.refreshFog();
+  if ( !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.markers`) ) return;
+  layer?.refreshMarkers();
   MarkerList.refresh();
 });
 

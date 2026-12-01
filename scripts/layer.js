@@ -1,7 +1,7 @@
 import {
   MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
   playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH, cloudLevel,
-  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData
+  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
@@ -11,6 +11,7 @@ import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
 import { showStateMenu } from "./menu.js";
 import { saveNote } from "./notes.js";
+import { CloudFog, BRUSH_TOOLS } from "./fog.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
 
@@ -18,7 +19,7 @@ const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.po
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
 
 /** Tools that place something by clicking on the map. */
-const CREATE_TOOLS = ["pin", "area", "label", "curve", "route", "note"];
+const CREATE_TOOLS = ["pin", "area", "label", "curve", "route", "note", ...Object.keys(BRUSH_TOOLS)];
 /** Tools that draw a polyline point by point. */
 const POLY_TOOLS = { area: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 } };
 
@@ -68,6 +69,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( !this.active || (this.currentTool !== "select") ) this.deselect();
     this.applyInteractivity();
     this.updateVisibility();
+    this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS));
   };
 
   /** Marker whose points are being edited (routes, areas, curved labels). */
@@ -84,9 +86,10 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Gentle drift of all resting clouds. */
   #cloudTick = () => {
-    if ( !this.clouds?.children.length ) return;
+    const covers = [...(this.clouds?.children ?? []), this.fog?.cover].filter(Boolean);
+    if ( !covers.length ) return;
     const time = performance.now() / 1000;
-    for ( const cover of this.clouds.children ) {
+    for ( const cover of covers ) {
       if ( cover.dissolving || !cover.puffs ) continue;
       const r = cover.radius;
       for ( const s of cover.puffs ) {
@@ -114,6 +117,9 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   async _draw(options) {
     this.#ranks = null;
+    // Cloud fog lies on the map, below all markers: what the party knows stays readable on top
+    this.fogRoot = this.addChild(new PIXI.Container());
+    this.fogRoot.eventMode = "none";
     this.areas = this.addChild(new PIXI.Container());
     this.routes = this.addChild(new PIXI.Container());
     this.clouds = this.addChild(new PIXI.Container());
@@ -123,13 +129,23 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.fx = this.addChild(new PIXI.Container());
     this.preview = this.addChild(new PIXI.Graphics());
     this.handles = this.addChild(new PIXI.Container());
+    this.brushCursor = this.addChild(new PIXI.Graphics());
+    this.brushCursor.eventMode = "none";
     this.#selectedId = null;
     this.interactiveChildren = true;
     this.#interactionKey = null;
     this.#cloudLevels = null;
     canvas.app.ticker.add(this.#watchTool);
     canvas.app.ticker.add(this.#cloudTick);
+    this.fog = new CloudFog(this.fogRoot, this.brushCursor);
+    this.refreshFog({ animate: false });
     await this.refreshMarkers();
+  }
+
+  /** Bring the cloud fog in line with the scene flags. */
+  refreshFog({ animate = true } = {}) {
+    try { this.fog?.refresh(getFog(), { animate }); }
+    catch(err) { console.error(`${MODULE_ID} | Could not draw the cloud fog`, err); }
   }
 
   async _tearDown(options) {
@@ -142,6 +158,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#hideTooltip();
     this.#stopAnimations();
     this.#markers.clear();
+    this.fog?.destroy();
+    this.fog = this.fogRoot = this.brushCursor = null;
     this.areas = this.routes = this.clouds = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
@@ -345,9 +363,14 @@ export class AtlasMarkerLayer extends BaseLayer {
     const drag = this.#vertexDrag;
     this.#endVertexDrag();
     if ( !drag ) return;
-    // A plain click on a point changes nothing; a click on a "+" inserts the point
-    if ( !drag.moved && !drag.insert ) return this.refreshMarkers();
-    await this.#savePoints(drag.marker, drag.pts);
+    // Merge onto the marker as it is now (another client may have changed it during the drag)
+    const current = this.#markers.get(drag.marker.id) ?? drag.marker;
+    const pts = drag.pts.map(Math.round);
+    const unchanged = (pts.length === current.points?.length) && pts.every((v, i) => v === current.points[i]);
+    // A plain click on a point, or dropping it where it was, changes nothing and triggers
+    // no scene update, so restore the faded shape here
+    if ( unchanged ) return this.refreshMarkers();
+    await this.#savePoints(current, pts);
   };
 
   #endVertexDrag() {
@@ -678,7 +701,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     const tool = this.currentTool;
     this.#interactionKey = `${this.active}|${tool}`;
     const creating = this.active && CREATE_TOOLS.includes(tool);
-    const polyline = this.active && (tool in POLY_TOOLS);
+    const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS));
     for ( const pin of this.pins.children ) {
       pin.eventMode = (pin.atlasPassive || polyline) ? "none" : "static";
       pin.cursor = "pointer";
@@ -865,6 +888,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       return editNote(createNoteData(pos), { isNew: true });
     }
     if ( !game.user.isGM ) return;
+    if ( tool in BRUSH_TOOLS ) return this.fog?.beginStroke(BRUSH_TOOLS[tool], pos);
     if ( (tool === "pin") || (tool === "label") ) return editMarker(createMarkerData(tool, pos), { isNew: true });
     if ( tool in POLY_TOOLS ) return this.#addPoint(tool, pos);
   }
