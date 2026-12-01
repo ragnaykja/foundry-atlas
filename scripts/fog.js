@@ -1,4 +1,4 @@
-import { MODULE_ID, compat, t, setting, getFog, saveFog, LAYER_NAME } from "./common.js";
+import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
 import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, setGroupAlpha } from "./draw.js";
 
 /*
@@ -644,8 +644,8 @@ export async function showFogDialog() {
 /* -------------------------------------------- */
 
 /**
- * Small window shown while a fog brush is active: brush size, GM cloud opacity,
- * undo and the whole-scene actions.
+ * Small window shown while a fog brush is active: brush size, undo and the whole-scene actions.
+ * The GM cloud opacity lives only in the module settings.
  */
 export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -698,7 +698,6 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
   }
 
   async _renderHTML(context, options) {
-    const opacity = Number(setting("gmCloudOpacity")) || 0.3;
     const root = document.createElement("div");
     root.className = "atlas-brush";
     root.innerHTML = `
@@ -707,11 +706,6 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
         <span>${t("Brush.Size")}</span>
         <input type="range" name="size" min="1" max="30" step="0.5" value="${FogBrushPanel.#sizeValue()}">
         <output class="atlas-brush-size-value">${FogBrushPanel.#sizeLabel()}</output>
-      </label>
-      <label class="atlas-brush-row">
-        <span>${t("Brush.Opacity")}</span>
-        <input type="range" name="opacity" min="0.05" max="1" step="0.05" value="${opacity}">
-        <output class="atlas-brush-opacity-value">${Math.round(opacity * 100)} %</output>
       </label>
       <p class="hint">${t("Brush.Keys")}</p>
       <div class="atlas-brush-buttons">
@@ -726,12 +720,6 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
     content.replaceChildren(result);
     const size = result.querySelector("[name=size]");
     size.addEventListener("input", () => setBrushRadius((Number(size.value) * gridSize()) / 2));
-    const opacity = result.querySelector("[name=opacity]");
-    const opacityValue = result.querySelector(".atlas-brush-opacity-value");
-    opacity.addEventListener("input", () => {
-      opacityValue.textContent = `${Math.round(Number(opacity.value) * 100)} %`;
-      game.settings.set(MODULE_ID, "gmCloudOpacity", Number(opacity.value));
-    });
   }
 
   static async #onCover() {

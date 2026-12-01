@@ -39,12 +39,13 @@ Hooks.once("init", () => {
   // Players
   register("allowPlayerNotes", Boolean, true, { requiresReload: true });
 
-  // GM vision: clouds translucent for the GM (or exactly as players see them)
+  // GM vision: clouds translucent for the GM (or exactly as players see them).
+  // The toggle is per client, the opacity is one world setting for all GMs.
   game.settings.register(MODULE_ID, "gmVision", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register(MODULE_ID, "gmCloudOpacity", {
     name: "ATLAS.Settings.gmCloudOpacity.Name",
     hint: "ATLAS.Settings.gmCloudOpacity.Hint",
-    scope: "client",
+    scope: "world",
     config: true,
     type: Number,
     default: 0.3,
