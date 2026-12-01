@@ -475,7 +475,7 @@ export const CLOUD_BASE_COLOR = 0xDCDFE5;
  * Shadow the clouds cast on the map: light from the upper left, so clouds seem to float.
  * Offset in grid squares; the shadow's opacity follows the cover's base.
  */
-export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.34, x: 1.1, y: 1.5, blur: 0.35 };
+export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.26, x: 0.35, y: 0.5, blur: 0.3 };
 
 /** Blur filter in either PIXI namespace, sized in scene pixels. */
 export function makeBlur(strength) {

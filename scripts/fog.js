@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, CLOUD_CAST, setGroupAlpha } from "./draw.js";
+import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, CLOUD_CAST, setGroupAlpha, makeBlur } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -170,6 +170,7 @@ export class CloudFog {
     const base = cover.addChild(new PIXI.Graphics());
     base.beginFill(CLOUD_BASE_COLOR, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
     this.base = base;
+    cover.base = base; // the layer fades the cast shadow with the base
 
     const margin = radius * 2;
     const box = { x: rect.x - margin, y: rect.y - margin, width: rect.width + (margin * 2), height: rect.height + (margin * 2) };
@@ -185,6 +186,12 @@ export class CloudFog {
     cast.position.x += this.grid * CLOUD_CAST.x;
     cast.position.y += this.grid * CLOUD_CAST.y;
     cast.tint = CLOUD_CAST.color;
+    cast.alpha = CLOUD_CAST.alpha;
+    const blur = makeBlur(this.grid * CLOUD_CAST.blur);
+    if ( blur ) {
+      cast.filters = [blur];
+      cast.filterArea = canvas.app.renderer.screen;
+    }
     cover.addChildAt(cast, 0);
     cover.shadow = cast;
 
@@ -412,9 +419,11 @@ export class CloudFog {
   #addStamps(stroke, from = 0) {
     if ( !this.mask ) return [];
     const reveal = stroke.mode === "reveal";
-    // Base: cut wider / fill narrower than the brush. Shadow: follows the visible cloud edge.
+    // Base: cut wider / fill narrower than the brush. Shadow: follows the visible cloud edge
+    // (cleared: the remaining puffs reach about 0.6 puff radii into the brush; painted: the
+    // new puffs reach about one puff radius beyond it).
     const baseR = reveal ? stroke.r + (this.R * 1.2) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.3));
-    const castR = reveal ? Math.max(this.R * 0.5, stroke.r - (this.R * 0.1)) : stroke.r + (this.R * 0.5);
+    const castR = reveal ? Math.max(this.R * 0.5, stroke.r - (this.R * 0.4)) : stroke.r + (this.R * 0.6);
     return [...this.#stampPath(this.mask, stroke, baseR, from), ...this.#stampPath(this.cast, stroke, castR, from)];
   }
 
