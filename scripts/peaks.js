@@ -9,11 +9,30 @@ import { seededRandom, puffLook, makeBlur, CLOUD_CAST, setGroupAlpha } from "./d
  * exactly anyway, and it must not hide tokens standing on the mountain.
  */
 
-/** Soft edge of the cut-out, in grid squares. */
-const FEATHER = 0.25;
-/** Peaks stand higher than the clouds, so their shadow falls further. */
-const SHADOW_REACH = 1.6;
-const MASK_MAX_SIZE = 768;
+/** Share of the outline's height (from the top) where the foot starts fading into the clouds. */
+const FOOT_START = 0.6;
+/** Small contact shadow on the clouds (offset and blur in grid squares). */
+const SHADOW = { alpha: 0.22, x: 0.18, y: 0.26, blur: 0.18 };
+const MASK_MAX_SIZE = 1024;
+
+let footFade = null;
+
+/** Vertical ramp: transparent at the top, opaque at the bottom (erases the foot gradually). */
+function getFootFade() {
+  if ( footFade && !footFade.baseTexture?.destroyed ) return footFade;
+  const cnv = document.createElement("canvas");
+  cnv.width = 4;
+  cnv.height = 256;
+  const ctx = cnv.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, "rgba(255,255,255,0)");
+  g.addColorStop(0.55, "rgba(255,255,255,0.55)");
+  g.addColorStop(1, "rgba(255,255,255,1)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  footFade = PIXI.Texture.from(cnv);
+  return footFade;
+}
 
 export class CloudPeaks {
 
@@ -60,22 +79,15 @@ export class CloudPeaks {
     const grid = this.grid;
     const pts = peak.points;
     const xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2 === 1);
-    const feather = grid * FEATHER;
-    const pad = feather * 3;
-    const box = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad };
+    const top = Math.min(...ys), bottom = Math.max(...ys);
+    const height = Math.max(1, bottom - top);
+    const pad = grid * 0.5;
+    const box = { x: Math.min(...xs) - pad, y: top - pad };
     box.width = Math.max(...xs) + pad - box.x;
-    box.height = Math.max(...ys) + pad - box.y;
+    box.height = bottom + pad - box.y;
 
     const container = new PIXI.Container();
     container.eventMode = "none";
-
-    // Shadow on the clouds below
-    const shadow = container.addChild(new PIXI.Graphics());
-    shadow.beginFill(CLOUD_CAST.color, 1).drawPolygon(pts).endFill();
-    shadow.alpha = Math.min(0.5, CLOUD_CAST.alpha * 1.4);
-    shadow.position.set(grid * CLOUD_CAST.x * SHADOW_REACH, grid * CLOUD_CAST.y * SHADOW_REACH);
-    const blur = makeBlur(grid * 0.35);
-    if ( blur ) shadow.filters = [blur];
 
     // The map piece, placed exactly like the scene background
     const piece = container.addChild(new PIXI.Sprite(bg.texture));
@@ -84,16 +96,19 @@ export class CloudPeaks {
     piece.scale.set(bg.scale.x, bg.scale.y);
     piece.rotation = bg.rotation ?? 0;
 
-    // Soft-edged mask: the outline, shrunk by the feather and blurred, rendered into a texture
+    // Mask: the outline cut hard (summit and flanks stay crisp), its lower part fading out,
+    // so the foot of the mountain sinks into the clouds
     const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
     const stage = new PIXI.Container();
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
-    const shape = stage.addChild(new PIXI.Graphics());
-    shape.beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
-    const soft = makeBlur(feather * k);
-    if ( soft ) shape.filters = [soft];
+    stage.addChild(new PIXI.Graphics()).beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
+    const fade = stage.addChild(new PIXI.Sprite(getFootFade()));
+    fade.blendMode = PIXI.BLEND_MODES.ERASE;
+    fade.position.set(box.x, top + (height * FOOT_START));
+    fade.width = box.width;
+    fade.height = (bottom - (top + (height * FOOT_START))) + pad;
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
     const mask = container.addChild(new PIXI.Sprite(rt));
@@ -101,8 +116,18 @@ export class CloudPeaks {
     mask.scale.set(1 / k);
     piece.mask = mask;
 
-    // Mist collar: loose, uneven wisps along the outline (no even row of beads)
+    // Small contact shadow on the clouds in the visible shape of the peak, close to it
+    const shadow = container.addChildAt(new PIXI.Sprite(rt), 0);
+    shadow.position.set(box.x + (grid * SHADOW.x), box.y + (grid * SHADOW.y));
+    shadow.scale.set(1 / k);
+    shadow.tint = CLOUD_CAST.color;
+    shadow.alpha = SHADOW.alpha;
+    const blur = makeBlur(grid * SHADOW.blur);
+    if ( blur ) shadow.filters = [blur];
+
+    // Mist around the foot only: loose, uneven wisps along the lower part of the outline
     const R = grid * 0.4;
+    const footLine = top + (height * (FOOT_START + 0.1));
     const rnd = seededRandom(`peak-${peak.id}`);
     const n = pts.length / 2;
     for ( let i = 0; i < n; i++ ) {
@@ -112,12 +137,13 @@ export class CloudPeaks {
       if ( !len ) continue;
       const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
       for ( let d = rnd() * R; d < len; d += R * (0.5 + (rnd() * 0.9)) ) {
-        if ( rnd() < 0.3 ) continue;
+        const skip = rnd() < 0.25;
         const off = (rnd() - 0.5) * R * 1.2;
         const p = {
           x: x0 + (((x1 - x0) * d) / len) + (nx * off), y: y0 + (((y1 - y0) * d) / len) + (ny * off),
           rnd: rnd(), size: R * 2 * (0.5 + (rnd() * 0.9)), stretch: 1.1 + (rnd() * 0.6), rot: rnd() * Math.PI * 2
         };
+        if ( skip || (p.y < footLine) ) continue;
         const look = puffLook(p, grid);
         const s = container.addChild(new PIXI.Sprite(look.texture));
         s.anchor.set(0.5);
