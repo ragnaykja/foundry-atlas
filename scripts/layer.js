@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -165,6 +165,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#cloudLevels = null;
     canvas.app.ticker.add(this.#watchTool);
     canvas.app.ticker.add(this.#cloudTick);
+    // Clouds take on a touch of this map's colors
+    setCloudPalette(sampleMapColor());
     this.fog = new CloudFog(this.fogRoot, this.brushCursor);
     this.peaks = new CloudPeaks(this.peaksRoot);
     this.refreshFog({ animate: false });

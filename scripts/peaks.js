@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
-import { seededRandom, puffLook, makeBlur, CLOUD_CAST, setGroupAlpha } from "./draw.js";
+import { seededRandom, puffLook, getPuffTexture, makeBlur, CLOUD_CAST, setGroupAlpha } from "./draw.js";
 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
@@ -11,8 +11,8 @@ import { seededRandom, puffLook, makeBlur, CLOUD_CAST, setGroupAlpha } from "./d
 
 /** Share of the outline's height (from the top) where the foot starts fading into the clouds. */
 const FOOT_START = 0.6;
-/** Small contact shadow on the clouds (offset and blur in grid squares). */
-const SHADOW = { alpha: 0.22, x: 0.18, y: 0.26, blur: 0.18 };
+/** Shadow cast onto the clouds: offset/blur in grid squares, flattened and leaning away from the light. */
+const SHADOW = { alpha: 0.38, x: 0.45, y: 0.05, blur: 0.2, flatten: 0.6, lean: -1.1 };
 const MASK_MAX_SIZE = 1024;
 
 let footFade = null;
@@ -96,19 +96,37 @@ export class CloudPeaks {
     piece.scale.set(bg.scale.x, bg.scale.y);
     piece.rotation = bg.rotation ?? 0;
 
-    // Mask: the outline cut hard (summit and flanks stay crisp), its lower part fading out,
-    // so the foot of the mountain sinks into the clouds
+    // Mask: the outline cut hard (summit and flanks stay crisp); the foot is eaten away by
+    // cloud shapes, denser towards the bottom, so it sinks unevenly into the clouds
     const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
     const stage = new PIXI.Container();
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
     stage.addChild(new PIXI.Graphics()).beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
+    const rnd = seededRandom(`peak-${peak.id}`);
+    const R = grid * 0.4;
+    const footTop = top + (height * FOOT_START);
+    const left = Math.min(...xs), right = Math.max(...xs);
+    for ( let y = footTop; y <= bottom + R; y += R * 0.45 ) {
+      const depth = Math.min(1, (y - footTop) / Math.max(1, bottom - footTop));
+      for ( let x = left - R; x <= right + R; x += R * (0.5 + (rnd() * 0.5)) ) {
+        if ( rnd() > (0.35 + (depth * 0.65)) ) continue;
+        const e = stage.addChild(new PIXI.Sprite(getPuffTexture(Math.floor(rnd() * 6))));
+        e.anchor.set(0.5);
+        e.position.set(x + ((rnd() - 0.5) * R), y + ((rnd() - 0.5) * R * 0.6));
+        e.width = R * (1.4 + (rnd() * 1.4));
+        e.height = e.width * (0.6 + (rnd() * 0.3));
+        e.alpha = 0.25 + (depth * 0.75);
+        e.blendMode = PIXI.BLEND_MODES.ERASE;
+      }
+    }
+    // Below the outline nothing remains
     const fade = stage.addChild(new PIXI.Sprite(getFootFade()));
     fade.blendMode = PIXI.BLEND_MODES.ERASE;
-    fade.position.set(box.x, top + (height * FOOT_START));
+    fade.position.set(box.x, top + (height * 0.85));
     fade.width = box.width;
-    fade.height = (bottom - (top + (height * FOOT_START))) + pad;
+    fade.height = (bottom - (top + (height * 0.85))) + pad;
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
     const mask = container.addChild(new PIXI.Sprite(rt));
@@ -116,44 +134,45 @@ export class CloudPeaks {
     mask.scale.set(1 / k);
     piece.mask = mask;
 
-    // Small contact shadow on the clouds in the visible shape of the peak, close to it
+    // Cast shadow: the visible peak laid flat onto the clouds towards the lower right,
+    // leaning away from a low sun in the upper left
     const shadow = container.addChildAt(new PIXI.Sprite(rt), 0);
-    shadow.position.set(box.x + (grid * SHADOW.x), box.y + (grid * SHADOW.y));
-    shadow.scale.set(1 / k);
+    const footX = (left + right) / 2;
+    shadow.pivot.set((footX - box.x) * k, (bottom - box.y) * k);
+    shadow.position.set(footX + (grid * SHADOW.x), bottom - (height * 0.3) + (grid * SHADOW.y));
+    shadow.scale.set(1 / k, (1 / k) * SHADOW.flatten);
+    shadow.skew.x = SHADOW.lean;
     shadow.tint = CLOUD_CAST.color;
     shadow.alpha = SHADOW.alpha;
     const blur = makeBlur(grid * SHADOW.blur);
     if ( blur ) shadow.filters = [blur];
 
-    // Mist around the foot only: loose, uneven wisps along the lower part of the outline
-    const R = grid * 0.4;
-    const footLine = top + (height * (FOOT_START + 0.1));
-    const rnd = seededRandom(`peak-${peak.id}`);
-    const n = pts.length / 2;
-    for ( let i = 0; i < n; i++ ) {
-      const j = (i + 1) % n;
-      const x0 = pts[i * 2], y0 = pts[(i * 2) + 1], x1 = pts[j * 2], y1 = pts[(j * 2) + 1];
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      if ( !len ) continue;
-      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
-      for ( let d = rnd() * R; d < len; d += R * (0.5 + (rnd() * 0.9)) ) {
-        const skip = rnd() < 0.25;
-        const off = (rnd() - 0.5) * R * 1.2;
-        const p = {
-          x: x0 + (((x1 - x0) * d) / len) + (nx * off), y: y0 + (((y1 - y0) * d) / len) + (ny * off),
-          rnd: rnd(), size: R * 2 * (0.5 + (rnd() * 0.9)), stretch: 1.1 + (rnd() * 0.6), rot: rnd() * Math.PI * 2
-        };
-        if ( skip || (p.y < footLine) ) continue;
-        const look = puffLook(p, grid);
-        const s = container.addChild(new PIXI.Sprite(look.texture));
-        s.anchor.set(0.5);
-        s.position.set(p.x, p.y);
-        s.width = p.size * p.stretch;
-        s.height = p.size * 0.75;
-        s.rotation = p.rot;
-        s.tint = look.tint;
-        s.alpha = 0.3 + (rnd() * 0.5);
-      }
+    // Wisps: some across the foot, a few climbing the flanks at different heights
+    const wisp = (x, y, size, alpha) => {
+      const p = { x, y, rnd: rnd(), size, stretch: 1.3 + (rnd() * 0.7), rot: (rnd() - 0.5) * 0.6 };
+      const look = puffLook(p, grid);
+      const s = container.addChild(new PIXI.Sprite(look.texture));
+      s.anchor.set(0.5);
+      s.position.set(x, y);
+      s.width = size * p.stretch;
+      s.height = size * 0.6;
+      s.rotation = p.rot;
+      s.tint = look.tint;
+      s.alpha = alpha;
+    };
+    const across = Math.max(2, Math.round((right - left) / (R * 1.1)));
+    for ( let i = 0; i <= across; i++ ) {
+      if ( rnd() < 0.3 ) continue;
+      const x = left + (((right - left) * i) / across) + ((rnd() - 0.5) * R);
+      const y = top + (height * (0.82 + (rnd() * 0.2)));
+      wisp(x, y, R * 2 * (0.7 + (rnd() * 0.8)), 0.45 + (rnd() * 0.4));
+    }
+    const climbers = 2 + Math.floor(rnd() * 2);
+    for ( let i = 0; i < climbers; i++ ) {
+      const y = top + (height * (0.45 + (rnd() * 0.3)));
+      const side = rnd() < 0.5 ? left : right;
+      const x = side + ((footX - side) * (0.15 + (rnd() * 0.35)));
+      wisp(x, y, R * 2 * (0.4 + (rnd() * 0.4)), 0.25 + (rnd() * 0.3));
     }
 
     this.root.addChild(container);

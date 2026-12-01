@@ -467,9 +467,69 @@ function makePuffTexture(index) {
 }
 
 /** Brightest and darkest cloud color. */
-const CLOUD_LIGHT = [255, 255, 255];
-const CLOUD_DARK = [158, 167, 183];
-export const CLOUD_BASE_COLOR = 0xDCDFE5;
+/** Neutral cloud colors (brightest top, darkest valley, opaque base), used without a map image. */
+const NEUTRAL_PALETTE = { light: [255, 255, 255], dark: [158, 167, 183], base: [220, 223, 229] };
+let palette = NEUTRAL_PALETTE;
+
+const toInt = rgb => (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+const mixRGB = (a, b, f) => a.map((v, i) => Math.round(v + ((b[i] - v) * f)));
+
+/** Opaque base color below the cloud puffs. */
+export function cloudBaseColor() {
+  return toInt(palette.base);
+}
+
+/**
+ * Tune the cloud colors to a map's overall color, so clouds sit in the picture instead of
+ * looking like cotton on it: lights get a touch of the map's warmth, valleys turn a cooler,
+ * deeper grey that still carries the map's hue.
+ * @param {number[]|null} mapRGB  Average color of the map, or null for neutral clouds
+ */
+export function setCloudPalette(mapRGB) {
+  if ( !mapRGB ) {
+    palette = NEUTRAL_PALETTE;
+    return;
+  }
+  // Only the hue of the map matters, not how dark it is: lift it to a light tone first
+  const max = Math.max(...mapRGB, 1);
+  const hue = mapRGB.map(v => Math.round(200 + ((v / max) * 55)));
+  const light = mixRGB([255, 254, 250], hue, 0.12);
+  const dark = mixRGB([160, 169, 187], mixRGB(hue, [70, 80, 100], 0.55), 0.3);
+  palette = { light, dark, base: mixRGB(light, dark, 0.3) };
+}
+
+/**
+ * Average color of the scene's map image (a 16×16 downscale), or null without an image.
+ * @returns {number[]|null}
+ */
+export function sampleMapColor() {
+  const bg = canvas.primary?.background;
+  const renderer = canvas.app?.renderer;
+  if ( !bg?.texture || (bg.texture === PIXI.Texture.EMPTY) || (bg.texture.valid === false) || !renderer?.extract ) return null;
+  const size = 16;
+  const sprite = new PIXI.Sprite(bg.texture);
+  sprite.width = sprite.height = size;
+  const rt = PIXI.RenderTexture.create({ width: size, height: size });
+  try {
+    renderer.render(sprite, { renderTexture: rt, clear: true });
+    const px = renderer.extract.pixels(rt);
+    let r = 0, g = 0, b = 0, a = 0;
+    for ( let i = 0; i < px.length; i += 4 ) {
+      r += px[i]; g += px[i + 1]; b += px[i + 2]; a += px[i + 3];
+    }
+    if ( !a ) return null;
+    // Pixels are premultiplied: divide by the summed alpha
+    return [r, g, b].map(v => Math.min(255, Math.round((v * 255) / a)));
+  }
+  catch(err) {
+    console.warn("atlas-markers | Could not sample the map color", err);
+    return null;
+  }
+  finally {
+    sprite.destroy();
+    rt.destroy(true);
+  }
+}
 
 /**
  * Shadow the clouds cast on the map: light from the upper left, so clouds seem to float.
@@ -506,7 +566,7 @@ export function puffLook(p, grid = 100) {
   const variant = Math.floor((p.rnd * 9973) % PUFF_VARIANTS);
   const jitter = (((p.rnd * 7919) % 1) - 0.5) * 0.3;
   const shade = Math.max(0, Math.min(1, cloudShade(p.x, p.y, grid) + jitter));
-  const mix = i => Math.round(CLOUD_DARK[i] + ((CLOUD_LIGHT[i] - CLOUD_DARK[i]) * shade));
+  const mix = i => Math.round(palette.dark[i] + ((palette.light[i] - palette.dark[i]) * shade));
   return { texture: getPuffTexture(variant), tint: (mix(0) << 16) | (mix(1) << 8) | mix(2), alpha: 1 };
 }
 
@@ -636,7 +696,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
 
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
-  base.beginFill(CLOUD_BASE_COLOR, 1).drawPolygon(points).endFill();
+  base.beginFill(cloudBaseColor(), 1).drawPolygon(points).endFill();
 
   const sprites = [];
   for ( const p of puffs ) {

@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, CLOUD_CAST, setGroupAlpha, makeBlur } from "./draw.js";
+import { getBrushTexture, cloudLayout, puffLook, cloudBaseColor, CLOUD_CAST, setGroupAlpha, makeBlur } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -168,7 +168,7 @@ export class CloudFog {
 
     // Opaque base, cut out by the mask
     const base = cover.addChild(new PIXI.Graphics());
-    base.beginFill(CLOUD_BASE_COLOR, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
+    base.beginFill(cloudBaseColor(), 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
     this.base = base;
     cover.base = base; // the layer fades the cast shadow with the base
 
