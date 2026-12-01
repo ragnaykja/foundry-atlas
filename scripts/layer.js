@@ -89,6 +89,12 @@ export class AtlasMarkerLayer extends BaseLayer {
     const covers = [...(this.clouds?.children ?? []), this.fog?.cover].filter(Boolean);
     if ( !covers.length ) return;
     const time = performance.now() / 1000;
+    // GM vision: ease the clouds toward the wanted opacity
+    const target = this.cloudAlpha;
+    for ( const cover of covers ) {
+      const a = cover.alpha + ((target - cover.alpha) * 0.15);
+      cover.alpha = Math.abs(a - target) < 0.005 ? target : a;
+    }
     for ( const cover of covers ) {
       if ( cover.dissolving || !cover.puffs ) continue;
       const r = cover.radius;
@@ -99,6 +105,16 @@ export class AtlasMarkerLayer extends BaseLayer {
       }
     }
   };
+
+  /**
+   * How opaque clouds are for this user: players always see them solid. The GM sees through
+   * them with GM vision, and almost completely while painting the fog.
+   */
+  get cloudAlpha() {
+    if ( !game.user.isGM ) return 1;
+    if ( this.active && (this.currentTool in BRUSH_TOOLS) ) return 0.12;
+    return setting("gmVision") ? (Number(setting("gmCloudOpacity")) || 0.3) : 1;
+  }
 
   get currentTool() {
     return ui.controls?.tool?.name ?? ui.controls?.activeTool;
@@ -416,8 +432,7 @@ export class AtlasMarkerLayer extends BaseLayer {
         console.error(`${MODULE_ID} | Could not draw clouds for ${m.id}`, err);
         continue;
       }
-      // The GM sees through the clouds
-      if ( game.user.isGM ) cover.alpha = 0.35;
+      cover.alpha = this.cloudAlpha;
       this.clouds.addChild(cover);
       cover.markerId = m.id;
       if ( before > level ) this.#dissolveClouds(cover, before, level);

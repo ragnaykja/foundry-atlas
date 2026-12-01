@@ -39,6 +39,18 @@ Hooks.once("init", () => {
   // Players
   register("allowPlayerNotes", Boolean, true, { requiresReload: true });
 
+  // GM vision: clouds translucent for the GM (or exactly as players see them)
+  game.settings.register(MODULE_ID, "gmVision", { scope: "client", config: false, type: Boolean, default: true });
+  game.settings.register(MODULE_ID, "gmCloudOpacity", {
+    name: "ATLAS.Settings.gmCloudOpacity.Name",
+    hint: "ATLAS.Settings.gmCloudOpacity.Hint",
+    scope: "client",
+    config: true,
+    type: Number,
+    default: 0.3,
+    range: { min: 0.05, max: 1, step: 0.05 }
+  });
+
   // Per viewer: categories hidden via the legend
   game.settings.register(MODULE_ID, "hiddenCategories", {
     scope: "client",
@@ -77,6 +89,8 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "fogReveal", title: "ATLAS.Tools.FogReveal", icon: "fa-solid fa-wind", visible: isGM },
     { name: "fogCover", title: "ATLAS.Tools.FogCover", icon: "fa-solid fa-cloud", visible: isGM },
     { name: "fog", title: "ATLAS.Tools.Fog", icon: "fa-solid fa-cloud-sun", visible: isGM, button: true, onClick: () => showFogDialog() },
+    { name: "gmVision", title: "ATLAS.Tools.GmVision", icon: "fa-solid fa-eye", visible: isGM, toggle: true,
+      active: game.settings.get(MODULE_ID, "gmVision"), onToggle: active => game.settings.set(MODULE_ID, "gmVision", active) },
     { name: "note", title: "ATLAS.Tools.Note", icon: "fa-solid fa-feather", visible: notes },
     { name: "list", title: "ATLAS.Tools.List", icon: "fa-solid fa-map", visible: true, button: true, onClick: () => MarkerList.show() }
   ];
@@ -91,7 +105,8 @@ Hooks.on("getSceneControlButtons", controls => {
 
   // Foundry v12: array of controls, tools as array
   if ( Array.isArray(controls) ) {
-    controls.push({ ...control, tools: tools.filter(tool => tool.visible) });
+    controls.push({ ...control, tools: tools.filter(tool => tool.visible).map(({ onToggle, ...tool }) => (
+      onToggle ? { ...tool, onClick: toggled => onToggle(toggled) } : tool)) });
     return;
   }
 
@@ -106,7 +121,8 @@ Hooks.on("getSceneControlButtons", controls => {
       icon: tool.icon,
       visible: tool.visible,
       order,
-      ...(tool.button ? { button: true, onChange: () => tool.onClick() } : {})
+      ...(tool.button ? { button: true, onChange: () => tool.onClick() } : {}),
+      ...(tool.toggle ? { toggle: true, active: tool.active, onChange: (event, active) => tool.onToggle(active) } : {})
     }]))
   };
 });

@@ -12,7 +12,8 @@
       "List": "Legend & marker list",
       "FogReveal": "Brush clouds away",
       "FogCover": "Paint clouds",
-      "Fog": "Cloud fog: cover / clear everything"
+      "Fog": "Cloud fog: cover / clear everything",
+      "GmVision": "GM vision: translucent clouds (off = player view)"
     },
     "Types": {
       "pin": "Location",
@@ -222,6 +223,10 @@
       "allowPlayerNotes": {
         "Name": "Allow player notes",
         "Hint": "Players can place their own pins, private or shared with the party. Saved through a GM who is online."
+      },
+      "gmCloudOpacity": {
+        "Name": "GM vision: cloud opacity",
+        "Hint": "How clearly the GM sees area clouds and the cloud fog with GM vision on. While painting with a fog brush they become almost transparent."
       }
     },
     "Unnamed": "(unnamed)",

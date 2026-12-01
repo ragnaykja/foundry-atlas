@@ -12,7 +12,8 @@
       "List": "Legende & Markerliste",
       "FogReveal": "Wolken wegwischen (Pinsel)",
       "FogCover": "Wolken malen (Pinsel)",
-      "Fog": "Wolkennebel: alles bedecken / freigeben"
+      "Fog": "Wolkennebel: alles bedecken / freigeben",
+      "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)"
     },
     "Types": {
       "pin": "Ort",
@@ -222,6 +223,10 @@
       "allowPlayerNotes": {
         "Name": "Spieler-Notizen erlauben",
         "Hint": "Spieler können eigene Pins setzen, privat oder für die Gruppe. Gespeichert wird über eine Spielleitung, die online ist."
+      },
+      "gmCloudOpacity": {
+        "Name": "GM-Sicht: Deckkraft der Wolken",
+        "Hint": "Wie deutlich der GM Gebietswolken und Wolkennebel bei aktiver GM-Sicht sieht. Beim Malen mit dem Nebel-Pinsel werden sie automatisch fast durchsichtig."
       }
     },
     "Unnamed": "(ohne Namen)",

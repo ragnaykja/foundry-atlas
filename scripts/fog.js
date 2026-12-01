@@ -1,4 +1,4 @@
-import { compat, t, getFog, saveFog } from "./common.js";
+import { compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
 import { getBrushTexture, getPuffTexture, cloudLayout, CLOUD_TINTS } from "./draw.js";
 
 /*
@@ -147,7 +147,7 @@ export class CloudFog {
 
     const cover = new PIXI.Container();
     cover.eventMode = "none";
-    cover.alpha = game.user.isGM ? 0.4 : 1;
+    cover.alpha = canvas[LAYER_NAME]?.cloudAlpha ?? 1;
     cover.radius = radius;
     this.root.addChild(cover);
     this.cover = cover;
