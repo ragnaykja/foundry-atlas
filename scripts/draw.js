@@ -472,6 +472,21 @@ const CLOUD_DARK = [158, 167, 183];
 export const CLOUD_BASE_COLOR = 0xDCDFE5;
 
 /**
+ * Shadow the clouds cast on the map: light from the upper left, so clouds seem to float.
+ * Offset in grid squares; the shadow's opacity follows the cover's base.
+ */
+export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.34, x: 1.1, y: 1.5, blur: 0.35 };
+
+/** Blur filter in either PIXI namespace, sized in scene pixels. */
+export function makeBlur(strength) {
+  const BlurFilter = PIXI.BlurFilter ?? PIXI.filters?.BlurFilter;
+  if ( !BlurFilter ) return null;
+  const blur = new BlurFilter(strength, 3);
+  blur.resolution = canvas.app?.renderer?.resolution ?? 1;
+  return blur;
+}
+
+/**
  * Smooth brightness field over the map (0 = grey valley, 1 = bright cloud top), so bright and
  * grey parts form large connected masses instead of random speckles.
  */
@@ -612,6 +627,13 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   const center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
   const wind = { x: 0.6, y: -0.15 };
 
+  // Shadow on the map, offset towards the lower right
+  const shadow = c.addChild(new PIXI.Graphics());
+  shadow.beginFill(CLOUD_CAST.color, 1).drawPolygon(points).endFill();
+  shadow.position.set(grid * CLOUD_CAST.x, grid * CLOUD_CAST.y);
+  const blur = makeBlur(grid * CLOUD_CAST.blur);
+  if ( blur ) shadow.filters = [blur];
+
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
   base.beginFill(CLOUD_BASE_COLOR, 1).drawPolygon(points).endFill();
@@ -639,6 +661,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   }
   c.puffs = sprites;
   c.base = base;
+  c.shadow = shadow;
   c.radius = radius;
   c.center = center;
   setCloudLevel(c, level);
@@ -662,6 +685,7 @@ export function setPuffLevel(s, level) {
 export function setCloudLevel(cover, level) {
   cover.level = level;
   cover.base.alpha = level;
+  if ( cover.shadow ) cover.shadow.alpha = CLOUD_CAST.alpha * level;
   for ( const s of cover.puffs ) setPuffLevel(s, level);
 }
 

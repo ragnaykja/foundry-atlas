@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, setGroupAlpha } from "./draw.js";
+import { getBrushTexture, cloudLayout, puffLook, CLOUD_BASE_COLOR, CLOUD_CAST, setGroupAlpha } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -64,6 +64,7 @@ export class CloudFog {
     this.cover = null;
     this.base = null;
     this.mask = null;
+    this.cast = null;
     this.initial = null;
     /** Cloud puffs: {x, y, sprites, on, target, ox, oy, a, g, anim, dx, dy, rnd} */
     this.puffs = [];
@@ -173,17 +174,19 @@ export class CloudFog {
     const margin = radius * 2;
     const box = { x: rect.x - margin, y: rect.y - margin, width: rect.width + (margin * 2), height: rect.height + (margin * 2) };
     const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
-    const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
-    const stage = new PIXI.Container();
-    stage.scale.set(k);
-    stage.position.set(-box.x * k, -box.y * k);
-    const fill = stage.addChild(new PIXI.Graphics());
-    const stamps = stage.addChild(new PIXI.Container());
-    const sprite = cover.addChild(new PIXI.Sprite(rt));
-    sprite.position.set(box.x, box.y);
-    sprite.scale.set(1 / k);
-    base.mask = sprite;
-    this.mask = { rt, stage, fill, stamps, sprite, box };
+    this.mask = this.#makeMask(box, k);
+    cover.addChild(this.mask.sprite);
+    base.mask = this.mask.sprite;
+
+    // Shadow the clouds cast on the map (light from the upper left). It has its own mask that
+    // follows the visible cloud edge; a quarter resolution keeps it soft and cheap.
+    this.cast = this.#makeMask(box, k * 0.25);
+    const cast = this.cast.sprite;
+    cast.position.x += this.grid * CLOUD_CAST.x;
+    cast.position.y += this.grid * CLOUD_CAST.y;
+    cast.tint = CLOUD_CAST.color;
+    cover.addChildAt(cast, 0);
+    cover.shadow = cast;
 
     // Puffs: one sprite each, bright and grey parts follow a smooth brightness field
     const layer = cover.addChild(new PIXI.Container());
@@ -215,12 +218,30 @@ export class CloudFog {
     this.#setBase(initial);
   }
 
-  /** Base fill of the mask: everything covered ("full") or nothing ("empty"). Clears all strokes. */
+  /** A render texture painted with brush stamps, and a sprite showing it in scene coordinates. */
+  #makeMask(box, k) {
+    const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
+    const stage = new PIXI.Container();
+    stage.scale.set(k);
+    stage.position.set(-box.x * k, -box.y * k);
+    const fill = stage.addChild(new PIXI.Graphics());
+    const stamps = stage.addChild(new PIXI.Container());
+    const sprite = new PIXI.Sprite(rt);
+    sprite.position.set(box.x, box.y);
+    sprite.scale.set(1 / k);
+    return { rt, stage, fill, stamps, sprite, box };
+  }
+
+  /** Base fill of the masks: everything covered ("full") or nothing ("empty"). Clears all strokes. */
   #setBase(initial) {
-    const { fill, stamps, box } = this.mask;
-    fill.clear();
-    if ( initial === "full" ) fill.beginFill(0xFFFFFF, 1).drawRect(box.x, box.y, box.width, box.height).endFill();
-    for ( const s of stamps.removeChildren() ) s.destroy();
+    const rect = canvas.dimensions.sceneRect;
+    for ( const m of [this.mask, this.cast] ) {
+      m.fill.clear();
+      // The base mask reaches into the margin; the shadow only covers the scene itself
+      const area = m === this.mask ? m.box : rect;
+      if ( initial === "full" ) m.fill.beginFill(0xFFFFFF, 1).drawRect(area.x, area.y, area.width, area.height).endFill();
+      for ( const s of m.stamps.removeChildren() ) s.destroy();
+    }
     this.initial = initial;
     this.shown = [];
   }
@@ -240,13 +261,14 @@ export class CloudFog {
     this.#stopAnimations();
     canvas.app?.ticker.remove(this.#puffTick);
     this.moving.clear();
-    if ( this.mask ) {
-      this.base.mask = null;
-      this.mask.stage.destroy({ children: true });
-      this.mask.rt.destroy(true);
+    if ( this.mask ) this.base.mask = null;
+    for ( const m of [this.mask, this.cast] ) {
+      if ( !m ) continue;
+      m.stage.destroy({ children: true });
+      m.rt.destroy(true);
     }
     this.cover?.destroy({ children: true });
-    this.cover = this.base = this.mask = null;
+    this.cover = this.base = this.mask = this.cast = null;
     this.puffs = [];
     this.buckets = new Map();
     this.initial = null;
@@ -259,6 +281,21 @@ export class CloudFog {
     this.#endStroke({ save: false });
     this.#clear();
     this.root = this.cursor = null;
+  }
+
+  /** Whether the cloud cover (as it is meant to be, ignoring running animations) hides a point. */
+  isCovered(x, y) {
+    if ( !this.cover || this.dissolving ) return false;
+    const r = this.R;
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
+    for ( let i = cx - 1; i <= cx + 1; i++ ) {
+      for ( let j = cy - 1; j <= cy + 1; j++ ) {
+        for ( const p of this.buckets.get(`${i},${j}`) ?? [] ) {
+          if ( p.target && (Math.hypot(p.x - x, p.y - y) <= r) ) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /* -------------------------------------------- */
@@ -374,16 +411,23 @@ export class CloudFog {
    */
   #addStamps(stroke, from = 0) {
     if ( !this.mask ) return [];
-    const texture = getBrushTexture();
     const reveal = stroke.mode === "reveal";
-    const r = reveal ? stroke.r + (this.R * 1.2) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.3));
+    // Base: cut wider / fill narrower than the brush. Shadow: follows the visible cloud edge.
+    const baseR = reveal ? stroke.r + (this.R * 1.2) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.3));
+    const castR = reveal ? Math.max(this.R * 0.5, stroke.r - (this.R * 0.1)) : stroke.r + (this.R * 0.5);
+    return [...this.#stampPath(this.mask, stroke, baseR, from), ...this.#stampPath(this.cast, stroke, castR, from)];
+  }
+
+  #stampPath(mask, stroke, r, from) {
+    const texture = getBrushTexture();
+    const blend = stroke.mode === "reveal" ? PIXI.BLEND_MODES.ERASE : PIXI.BLEND_MODES.NORMAL;
     const out = [];
     const add = (x, y) => {
-      const s = this.mask.stamps.addChild(new PIXI.Sprite(texture));
+      const s = mask.stamps.addChild(new PIXI.Sprite(texture));
       s.anchor.set(0.5);
       s.position.set(x, y);
       s.width = s.height = r * 2;
-      s.blendMode = reveal ? PIXI.BLEND_MODES.ERASE : PIXI.BLEND_MODES.NORMAL;
+      s.blendMode = blend;
       out.push(s);
     };
     const p = stroke.pts;
@@ -399,7 +443,7 @@ export class CloudFog {
 
   #renderMask() {
     if ( !this.mask ) return;
-    canvas.app.renderer.render(this.mask.stage, { renderTexture: this.mask.rt, clear: true });
+    for ( const m of [this.mask, this.cast] ) canvas.app.renderer.render(m.stage, { renderTexture: m.rt, clear: true });
   }
 
   /* -------------------------------------------- */

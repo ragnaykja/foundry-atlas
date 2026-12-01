@@ -1,4 +1,4 @@
-import { MODULE_ID, LAYER_NAME, SOCKET, STATES } from "./common.js";
+import { MODULE_ID, LAYER_NAME, SOCKET, STATES, gmVisionOn, setGmVision } from "./common.js";
 import { AtlasMarkerLayer } from "./layer.js";
 import { MarkerList } from "./list.js";
 import { handleReveal, enhanceRevealChat } from "./discovery.js";
@@ -91,7 +91,7 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "fogCover", title: "ATLAS.Tools.FogCover", icon: "fa-solid fa-cloud", visible: isGM },
     { name: "fog", title: "ATLAS.Tools.Fog", icon: "fa-solid fa-cloud-sun", visible: isGM, button: true, onClick: () => showFogDialog() },
     { name: "gmVision", title: "ATLAS.Tools.GmVision", icon: "fa-solid fa-eye", visible: isGM, toggle: true,
-      active: game.settings.get(MODULE_ID, "gmVision"), onToggle: active => game.settings.set(MODULE_ID, "gmVision", active) },
+      active: isGM && gmVisionOn(), onToggle: active => setGmVision(active) },
     { name: "note", title: "ATLAS.Tools.Note", icon: "fa-solid fa-feather", visible: notes },
     { name: "list", title: "ATLAS.Tools.List", icon: "fa-solid fa-map", visible: true, button: true, onClick: () => MarkerList.show() }
   ];

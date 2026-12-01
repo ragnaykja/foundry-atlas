@@ -227,7 +227,7 @@
       },
       "gmCloudOpacity": {
         "Name": "GM-Sicht: Deckkraft der Wolken",
-        "Hint": "Wie deutlich alle GMs Gebietswolken und Wolkennebel bei aktiver GM-Sicht und beim Malen mit dem Nebel-Pinsel sehen. Gilt für die ganze Welt. Spieler sehen die Wolken immer voll deckend."
+        "Hint": "Wie deutlich alle GMs Gebietswolken und Wolkennebel bei aktiver GM-Sicht sehen (Augen-Knopf in der Kartenmarker-Leiste). Gilt für die ganze Welt. Spieler sehen die Wolken immer voll deckend."
       }
     },
     "Unnamed": "(ohne Namen)",

@@ -1,19 +1,23 @@
 import {
   MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
   playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH, cloudLevel,
-  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog
+  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog, gmVisionOn, anchorOf
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
 import { showStateMenu } from "./menu.js";
 import { saveNote } from "./notes.js";
 import { CloudFog, BRUSH_TOOLS } from "./fog.js";
+import { MarkerList } from "./list.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
+
+/** Clouds sit above tokens (200), notes (800) and lighting (900), below the controls (1000). */
+const SKY_Z_INDEX = 990;
 
 const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.pow(p - 1, 2));
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
@@ -92,6 +96,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     // GM vision: ease the clouds toward the wanted opacity
     const target = this.cloudAlpha;
     for ( const cover of covers ) {
+      // The cast shadow fades with the cover's base (reveal, dissolve, roll-in)
+      if ( cover.shadow && cover.base && !cover.shadow.destroyed ) cover.shadow.alpha = CLOUD_CAST.alpha * cover.base.alpha;
       const current = cover.groupAlpha ?? 1;
       if ( current === target ) continue;
       const a = current + ((target - current) * 0.15);
@@ -108,14 +114,10 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
   };
 
-  /**
-   * How opaque clouds are for this user. Players always see them solid. The GM sees through
-   * them with GM vision, and always while painting the fog (with the same opacity).
-   */
+  /** How opaque clouds are for this user: players always see them solid, the GM per GM vision. */
   get cloudAlpha() {
     if ( !game.user.isGM ) return 1;
-    const painting = this.active && (this.currentTool in BRUSH_TOOLS);
-    return (painting || setting("gmVision")) ? (Number(setting("gmCloudOpacity")) || 0.3) : 1;
+    return gmVisionOn() ? (Number(setting("gmCloudOpacity")) || 0.3) : 1;
   }
 
   get currentTool() {
@@ -136,20 +138,14 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   async _draw(options) {
     this.#ranks = null;
-    // Cloud fog lies on the map, below all markers: what the party knows stays readable on top
-    this.fogRoot = this.addChild(new PIXI.Container());
-    this.fogRoot.eventMode = "none";
+    this.#buildSky();
     this.areas = this.addChild(new PIXI.Container());
     this.routes = this.addChild(new PIXI.Container());
-    this.clouds = this.addChild(new PIXI.Container());
-    this.clouds.eventMode = "none";
     this.labels = this.addChild(new PIXI.Container());
     this.pins = this.addChild(new PIXI.Container());
     this.fx = this.addChild(new PIXI.Container());
     this.preview = this.addChild(new PIXI.Graphics());
     this.handles = this.addChild(new PIXI.Container());
-    this.brushCursor = this.addChild(new PIXI.Graphics());
-    this.brushCursor.eventMode = "none";
     this.#selectedId = null;
     this.interactiveChildren = true;
     this.#interactionKey = null;
@@ -161,10 +157,41 @@ export class AtlasMarkerLayer extends BaseLayer {
     await this.refreshMarkers();
   }
 
+  /**
+   * The sky: cloud fog and area clouds, high up in the interface group so they hide tokens,
+   * markers and notes from players. Only the controls (ruler, pings, cursors) stay above.
+   * Not interactive, so the GM can still click through to what lies below.
+   */
+  #buildSky() {
+    const sky = new PIXI.Container();
+    sky.eventMode = "none";
+    sky.zIndex = SKY_Z_INDEX;
+    this.fogRoot = sky.addChild(new PIXI.Container());
+    this.clouds = sky.addChild(new PIXI.Container());
+    this.brushCursor = sky.addChild(new PIXI.Graphics());
+    const parent = canvas.interface ?? this;
+    parent.addChild(sky);
+    if ( parent.sortableChildren ) parent.sortDirty = true;
+    else parent.sortChildren?.();
+    this.sky = sky;
+  }
+
   /** Bring the cloud fog in line with the scene flags. */
   refreshFog({ animate = true } = {}) {
     try { this.fog?.refresh(getFog(), { animate }); }
     catch(err) { console.error(`${MODULE_ID} | Could not draw the cloud fog`, err); }
+    MarkerList.refresh();
+  }
+
+  /**
+   * Whether players can't see this marker because clouds lie over it: the cloud fog, or the
+   * clouds of an unknown area. Such markers ignore hover and clicks and are left out of the list.
+   */
+  isClouded(marker) {
+    if ( game.user.isGM || !marker || isOwnNote(marker) ) return false;
+    const { x, y } = anchorOf(marker);
+    if ( this.fog?.isCovered(x, y) ) return true;
+    return getMarkers().some(a => (a.id !== marker.id) && (cloudLevel(a) >= 1) && new PIXI.Polygon(a.points).contains(x, y));
   }
 
   async _tearDown(options) {
@@ -178,7 +205,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#stopAnimations();
     this.#markers.clear();
     this.fog?.destroy();
-    this.fog = this.fogRoot = this.brushCursor = null;
+    this.sky?.destroy({ children: true });
+    this.fog = this.fogRoot = this.brushCursor = this.sky = null;
     this.areas = this.routes = this.clouds = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
@@ -783,7 +811,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   /* -------------------------------------------- */
 
   #showTooltip(event, marker) {
-    if ( this.#drag || this.#drawing ) return;
+    if ( this.#drag || this.#drawing || this.isClouded(marker) ) return;
     this.#tooltip ??= document.body.appendChild(Object.assign(document.createElement("div"), { id: "atlas-markers-tooltip" }));
     this.#tooltip.innerHTML = hoverCardHTML(marker);
     this.#tooltip.classList.add("active");
@@ -819,6 +847,7 @@ export class AtlasMarkerLayer extends BaseLayer {
   #onMarkerPointerDown(event, obj) {
     if ( this.#drawing ) return; // let the click fall through to place a point
     const marker = obj.marker;
+    if ( this.isClouded(marker) ) return; // players can't see it
 
     // GM right-click: quick discovery menu (player notes have no discovery state)
     if ( event.button === 2 ) {

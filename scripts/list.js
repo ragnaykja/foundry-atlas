@@ -40,7 +40,10 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
   async _renderHTML(context, options) {
     const isGM = game.user.isGM;
     const order = { pin: 0, area: 1, route: 2, label: 3 };
+    // Players don't see markers hidden under clouds
+    const layer = canvas[LAYER_NAME];
     const markers = getVisibleMarkers()
+      .filter(m => !layer?.isClouded?.(m))
       .sort((a, b) => (order[a.type] - order[b.type]) || viewName(a).localeCompare(viewName(b)));
     const hidden = new Set(setting("hiddenCategories") ?? []);
     // Players don't learn categories of rumors
@@ -103,7 +106,8 @@ export class MarkerList extends foundry.applications.api.ApplicationV2 {
   }
 
   static #find(target) {
-    return getVisibleMarkers().find(m => m.id === target.dataset.id);
+    const m = getVisibleMarkers().find(m => m.id === target.dataset.id);
+    return canvas[LAYER_NAME]?.isClouded?.(m) ? null : m;
   }
 
   static async #onPan(event, target) {

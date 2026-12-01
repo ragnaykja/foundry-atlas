@@ -24,6 +24,20 @@ export const t = (key, data) => data ? game.i18n.format(`ATLAS.${key}`, data) : 
 
 export const setting = key => game.settings.get(MODULE_ID, key);
 
+/**
+ * GM vision on/off. Kept in memory so the toolbar button and the clouds react at once;
+ * the client setting only remembers it for the next session.
+ */
+let gmVision = null;
+export function gmVisionOn() {
+  gmVision ??= !!game.settings.get(MODULE_ID, "gmVision");
+  return gmVision;
+}
+export function setGmVision(on) {
+  gmVision = !!on;
+  game.settings.set(MODULE_ID, "gmVision", gmVision);
+}
+
 export function escapeHTML(str) {
   return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
 }

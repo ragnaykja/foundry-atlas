@@ -227,7 +227,7 @@
       },
       "gmCloudOpacity": {
         "Name": "GM vision: cloud opacity",
-        "Hint": "How clearly all GMs see area clouds and the cloud fog with GM vision on and while painting with a fog brush. Applies to the whole world. Players always see the clouds solid."
+        "Hint": "How clearly all GMs see area clouds and the cloud fog with GM vision on (eye button in the map marker toolbar). Applies to the whole world. Players always see the clouds solid."
       }
     },
     "Unnamed": "(unnamed)",
