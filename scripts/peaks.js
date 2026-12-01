@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
-import { seededRandom, puffLook, getPuffTexture, makeBlur, CLOUD_CAST, setGroupAlpha } from "./draw.js";
+import { seededRandom, puffLook, getPuffTexture, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
@@ -38,9 +38,13 @@ function getFootFade() {
 
 export class CloudPeaks {
 
-  /** @param {PIXI.Container} root  Container above the clouds */
-  constructor(root) {
+  /**
+   * @param {PIXI.Container} root     Container above the clouds
+   * @param {PIXI.Container} overlay  Container for the GM's outlines (not made translucent)
+   */
+  constructor(root, overlay) {
     this.root = root;
+    this.overlay = overlay ?? root.parent;
     /** @type {Map<string, {container: PIXI.Container, points: number[], level: number, rt: PIXI.RenderTexture}>} */
     this.peaks = new Map();
     this.outline = null;
@@ -143,16 +147,19 @@ export class CloudPeaks {
 
     // Cast shadow: the visible peak laid flat onto the clouds towards the lower right,
     // leaning away from a low sun in the upper left
-    const shadow = container.addChildAt(new PIXI.Sprite(rt), 0);
+    // (blurred once into its own texture, not on every frame)
+    const shape = new PIXI.Sprite(rt);
+    shape.position.set(box.x, box.y);
+    shape.scale.set(1 / k);
+    const baked = bakeSoft(shape, box, grid * SHADOW.blur, 384);
+    const shadow = container.addChildAt(baked.sprite, 0);
     const footX = (left + right) / 2;
-    shadow.pivot.set((footX - box.x) * k, (bottom - box.y) * k);
+    shadow.pivot.set((footX - baked.box.x) * baked.k, (bottom - baked.box.y) * baked.k);
     shadow.position.set(footX + (grid * SHADOW.x), bottom - (height * 0.3) + (grid * SHADOW.y));
-    shadow.scale.set(1 / k, (1 / k) * SHADOW.flatten);
+    shadow.scale.set(1 / baked.k, (1 / baked.k) * SHADOW.flatten);
     shadow.skew.x = SHADOW.lean;
     shadow.tint = CLOUD_CAST.color;
     shadow.alpha = SHADOW.alpha;
-    const blur = makeBlur(grid * SHADOW.blur);
-    if ( blur ) shadow.filters = [blur];
 
     // Wisps: some across the foot, a few climbing the flanks at different heights
     const wisp = (x, y, size, alpha) => {
@@ -197,16 +204,15 @@ export class CloudPeaks {
   destroy() {
     this.#clear();
     this.outline?.destroy();
-    this.root = this.outline = null;
+    this.root = this.outline = this.overlay = null;
   }
 
   /**
    * Fade each peak towards how much of it lies above clouds. Called every frame by the layer;
    * the coverage is sampled every few frames only.
    * @param {(x: number, y: number) => number} coverAt  Cloud cover at a point, 0..1
-   * @param {number} alpha  Opacity of the clouds for this user (GM vision)
    */
-  update(coverAt, alpha) {
+  update(coverAt) {
     if ( !this.peaks.size ) return;
     if ( (this.frame++ % 8) === 0 ) {
       for ( const p of this.peaks.values() ) p.target = this.#coverage(p.points, coverAt);
@@ -218,7 +224,6 @@ export class CloudPeaks {
       p.container.alpha = p.level;
       p.container.visible = p.level > 0.005;
     }
-    setGroupAlpha(this.root, alpha);
     if ( this.outlinesShown && ((this.frame % 8) === 1) ) this.drawOutlines(true); // line width follows the zoom
   }
 
@@ -242,7 +247,7 @@ export class CloudPeaks {
   drawOutlines(show) {
     this.outlinesShown = show;
     if ( !this.root ) return;
-    this.outline ??= this.root.parent?.addChild(new PIXI.Graphics());
+    this.outline ??= this.overlay?.addChild(new PIXI.Graphics());
     const g = this.outline;
     if ( !g ) return;
     g.clear();

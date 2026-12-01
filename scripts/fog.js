@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
-import { getBrushTexture, cloudLayout, puffLook, cloudBaseColor, CLOUD_CAST, setGroupAlpha, makeBlur } from "./draw.js";
+import { getBrushTexture, cloudLayout, puffLook, cloudBaseColor, CLOUD_CAST } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -161,39 +161,32 @@ export class CloudFog {
 
     const cover = new PIXI.Container();
     cover.eventMode = "none";
-    setGroupAlpha(cover, canvas[LAYER_NAME]?.cloudAlpha ?? 1);
     cover.radius = radius;
     this.root.addChild(cover);
     this.cover = cover;
 
-    // Opaque base, cut out by the mask
-    const base = cover.addChild(new PIXI.Graphics());
-    base.beginFill(cloudBaseColor(), 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
-    this.base = base;
-    cover.base = base; // the layer fades the cast shadow with the base
-
     const margin = radius * 2;
     const box = { x: rect.x - margin, y: rect.y - margin, width: rect.width + (margin * 2), height: rect.height + (margin * 2) };
     const k = Math.min(1, MASK_MAX_SIZE / Math.max(box.width, box.height));
-    this.mask = this.#makeMask(box, k);
-    cover.addChild(this.mask.sprite);
-    base.mask = this.mask.sprite;
 
-    // Shadow the clouds cast on the map (light from the upper left). It has its own mask that
-    // follows the visible cloud edge; a quarter resolution keeps it soft and cheap.
-    this.cast = this.#makeMask(box, k * 0.25);
+    // Shadow the clouds cast on the map (light from the upper left). It has its own texture that
+    // follows the visible cloud edge; a very low resolution makes it soft without a blur filter.
+    this.cast = this.#makeMask(box, k * 0.15);
     const cast = this.cast.sprite;
     cast.position.x += this.grid * CLOUD_CAST.x;
     cast.position.y += this.grid * CLOUD_CAST.y;
     cast.tint = CLOUD_CAST.color;
     cast.alpha = CLOUD_CAST.alpha;
-    const blur = makeBlur(this.grid * CLOUD_CAST.blur);
-    if ( blur ) {
-      cast.filters = [blur];
-      cast.filterArea = canvas.app.renderer.screen;
-    }
-    cover.addChildAt(cast, 0);
+    cover.addChild(cast);
     cover.shadow = cast;
+
+    // Opaque base: the brush texture itself, tinted (no mask pass needed)
+    this.mask = this.#makeMask(box, k);
+    const base = this.mask.sprite;
+    base.tint = cloudBaseColor();
+    cover.addChild(base);
+    this.base = base;
+    cover.base = base; // the layer fades the cast shadow with the base
 
     // Puffs: one sprite each, bright and grey parts follow a smooth brightness field
     const layer = cover.addChild(new PIXI.Container());
@@ -204,7 +197,7 @@ export class CloudFog {
       const s = layer.addChild(new PIXI.Sprite(look.texture));
       s.anchor.set(0.5);
       // Mix of large billows and smaller puffs instead of an even pattern
-      const scale = 0.7 + (((p.phase * 7.3) % 1) * 0.8);
+      const scale = 0.8 + (((p.phase * 7.3) % 1) * 0.55);
       s.width = p.size * p.stretch * scale;
       s.height = p.size * scale;
       s.rotation = p.rot;
@@ -214,6 +207,7 @@ export class CloudFog {
       s.fullAlpha = look.alpha;
       s.fullScale = { x: s.scale.x, y: s.scale.y };
       s.phase = p.phase;
+      s.cullable = true; // skipped by the renderer while off screen
       puff.sprites.push(s);
       sprites.push(s);
       this.#applyPuff(puff);
@@ -246,9 +240,8 @@ export class CloudFog {
     const rect = canvas.dimensions.sceneRect;
     for ( const m of [this.mask, this.cast] ) {
       m.fill.clear();
-      // The base mask reaches into the margin; the shadow only covers the scene itself
-      const area = m === this.mask ? m.box : rect;
-      if ( initial === "full" ) m.fill.beginFill(0xFFFFFF, 1).drawRect(area.x, area.y, area.width, area.height).endFill();
+      // Both cover the scene itself; puffs on the border reach a little beyond it
+      if ( initial === "full" ) m.fill.beginFill(0xFFFFFF, 1).drawRect(rect.x, rect.y, rect.width, rect.height).endFill();
       for ( const s of m.stamps.removeChildren() ) s.destroy();
     }
     this.initial = initial;
@@ -270,7 +263,6 @@ export class CloudFog {
     this.#stopAnimations();
     canvas.app?.ticker.remove(this.#puffTick);
     this.moving.clear();
-    if ( this.mask ) this.base.mask = null;
     for ( const m of [this.mask, this.cast] ) {
       if ( !m ) continue;
       m.stage.destroy({ children: true });

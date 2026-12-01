@@ -103,19 +103,24 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Gentle drift of all resting clouds. */
   #cloudTick = () => {
-    this.peaks?.update((x, y) => this.cloudCoverAt(x, y), this.cloudAlpha);
+    this.peaks?.update((x, y) => this.cloudCoverAt(x, y));
+    // GM vision: ease all weather (fog, area clouds, peaks) toward the wanted opacity, as one
+    // picture with a single filter instead of one per cloud cover
+    const weather = this.weather;
+    if ( weather ) {
+      const target = this.cloudAlpha;
+      const current = weather.groupAlpha ?? 1;
+      if ( current !== target ) {
+        const a = current + ((target - current) * 0.15);
+        setGroupAlpha(weather, Math.abs(a - target) < 0.005 ? target : a);
+      }
+    }
     const covers = [...(this.clouds?.children ?? []), this.fog?.cover].filter(Boolean);
     if ( !covers.length ) return;
     const time = performance.now() / 1000;
-    // GM vision: ease the clouds toward the wanted opacity
-    const target = this.cloudAlpha;
     for ( const cover of covers ) {
       // The cast shadow fades with the cover's base (reveal, dissolve, roll-in)
       if ( cover.shadow && cover.base && !cover.shadow.destroyed ) cover.shadow.alpha = CLOUD_CAST.alpha * cover.base.alpha;
-      const current = cover.groupAlpha ?? 1;
-      if ( current === target ) continue;
-      const a = current + ((target - current) * 0.15);
-      setGroupAlpha(cover, Math.abs(a - target) < 0.005 ? target : a);
     }
     for ( const cover of covers ) {
       if ( cover.dissolving || !cover.puffs ) continue;
@@ -168,7 +173,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     // Clouds take on a touch of this map's colors
     setCloudPalette(sampleMapColor());
     this.fog = new CloudFog(this.fogRoot, this.brushCursor);
-    this.peaks = new CloudPeaks(this.peaksRoot);
+    this.peaks = new CloudPeaks(this.peaksRoot, this.sky);
     this.refreshFog({ animate: false });
     this.refreshPeaks();
     await this.refreshMarkers();
@@ -184,10 +189,14 @@ export class AtlasMarkerLayer extends BaseLayer {
     // Passive: the sky itself catches nothing, only the point handles in it do
     sky.eventMode = "passive";
     sky.zIndex = SKY_Z_INDEX;
-    this.fogRoot = sky.addChild(new PIXI.Container());
-    this.clouds = sky.addChild(new PIXI.Container());
-    this.peaksRoot = sky.addChild(new PIXI.Container());
+    // Weather: everything cloudy, made translucent for the GM as one picture
+    const weather = this.weather = sky.addChild(new PIXI.Container());
+    weather.eventMode = "none";
+    this.fogRoot = weather.addChild(new PIXI.Container());
+    this.clouds = weather.addChild(new PIXI.Container());
+    this.peaksRoot = weather.addChild(new PIXI.Container());
     for ( const c of [this.fogRoot, this.clouds, this.peaksRoot] ) c.eventMode = "none";
+    setGroupAlpha(weather, this.cloudAlpha);
     // Point handles above the clouds, so shapes and peaks stay editable under a cloud cover
     this.handles = sky.addChild(new PIXI.Container());
     this.brushCursor = sky.addChild(new PIXI.Graphics());
@@ -283,7 +292,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.fog?.destroy();
     this.peaks?.destroy();
     this.sky?.destroy({ children: true });
-    this.fog = this.peaks = this.fogRoot = this.peaksRoot = this.brushCursor = this.sky = null;
+    this.fog = this.peaks = this.fogRoot = this.peaksRoot = this.brushCursor = this.sky = this.weather = null;
     this.areas = this.routes = this.clouds = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
@@ -581,7 +590,6 @@ export class AtlasMarkerLayer extends BaseLayer {
         console.error(`${MODULE_ID} | Could not draw clouds for ${m.id}`, err);
         continue;
       }
-      setGroupAlpha(cover, this.cloudAlpha);
       this.clouds.addChild(cover);
       cover.markerId = m.id;
       if ( before > level ) this.#dissolveClouds(cover, before, level);

@@ -546,6 +546,35 @@ export function sampleMapColor() {
  */
 export const CLOUD_CAST = { color: 0x1C2431, alpha: 0.36, x: 0.55, y: 0.75, blur: 0.45 };
 
+/**
+ * Draw something once into a soft (blurred) texture and return a sprite showing it in place.
+ * Much cheaper than a live blur filter, which would run again on every frame.
+ * The texture is freed together with the sprite.
+ * @param {PIXI.DisplayObject} display  In scene coordinates; consumed
+ * @param {{x: number, y: number, width: number, height: number}} bounds  Area it covers
+ * @param {number} blur  Blur strength in scene pixels
+ * @returns {{sprite: PIXI.Sprite, box: object, k: number}}
+ */
+export function bakeSoft(display, bounds, blur, maxSize = 512) {
+  const pad = blur * 3;
+  const box = { x: bounds.x - pad, y: bounds.y - pad, width: bounds.width + (pad * 2), height: bounds.height + (pad * 2) };
+  const k = Math.min(1, maxSize / Math.max(box.width, box.height, 1));
+  const rt = PIXI.RenderTexture.create({ width: Math.max(1, Math.ceil(box.width * k)), height: Math.max(1, Math.ceil(box.height * k)) });
+  const stage = new PIXI.Container();
+  stage.scale.set(k);
+  stage.position.set(-box.x * k, -box.y * k);
+  stage.addChild(display);
+  const filter = makeBlur(blur * k);
+  if ( filter ) display.filters = [filter];
+  canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
+  stage.destroy({ children: true });
+  const sprite = new PIXI.Sprite(rt);
+  sprite.position.set(box.x, box.y);
+  sprite.scale.set(1 / k);
+  sprite.once?.("destroyed", () => rt.destroy(true));
+  return { sprite, box, k };
+}
+
 /** Blur filter in either PIXI namespace, sized in scene pixels. */
 export function makeBlur(strength) {
   const BlurFilter = PIXI.BlurFilter ?? PIXI.filters?.BlurFilter;
@@ -696,12 +725,17 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   const center = { x: cx.reduce((a, b) => a + b, 0) / cx.length, y: cy.reduce((a, b) => a + b, 0) / cy.length };
   const wind = { x: 0.6, y: -0.15 };
 
-  // Shadow on the map, offset towards the lower right
-  const shadow = c.addChild(new PIXI.Graphics());
-  shadow.beginFill(CLOUD_CAST.color, 1).drawPolygon(points).endFill();
-  shadow.position.set(grid * CLOUD_CAST.x, grid * CLOUD_CAST.y);
-  const blur = makeBlur(grid * CLOUD_CAST.blur);
-  if ( blur ) shadow.filters = [blur];
+  // Shadow on the map, offset towards the lower right (blurred once, not on every frame)
+  const xs = points.filter((_, i) => i % 2 === 0), ys = points.filter((_, i) => i % 2 === 1);
+  const bounds = { x: Math.min(...xs), y: Math.min(...ys) };
+  bounds.width = Math.max(...xs) - bounds.x;
+  bounds.height = Math.max(...ys) - bounds.y;
+  const shape = new PIXI.Graphics();
+  shape.beginFill(0xFFFFFF, 1).drawPolygon(points).endFill();
+  const shadow = c.addChild(bakeSoft(shape, bounds, grid * CLOUD_CAST.blur).sprite);
+  shadow.tint = CLOUD_CAST.color;
+  shadow.position.x += grid * CLOUD_CAST.x;
+  shadow.position.y += grid * CLOUD_CAST.y;
 
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
@@ -721,6 +755,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
     s.fullScale = { x: s.scale.x, y: s.scale.y };
     s.phase = p.phase;
     s.rnd = p.rnd;
+    s.cullable = true; // skipped by the renderer while off screen
     // Where this puff drifts when the cover disappears completely
     let dx = s.home.x - center.x, dy = s.home.y - center.y;
     const len = Math.hypot(dx, dy) || 1;
