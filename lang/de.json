@@ -166,7 +166,8 @@
       "VertexHint": "Punkte ziehen zum Verschieben · „+“ auf einer Kante ziehen fügt einen Punkt ein · Rechtsklick auf einen Punkt löscht ihn · erneuter Klick auf die Form öffnet die Einstellungen.",
       "FogHint": "Ziehen zum Malen · [ und ] ändern die Pinselgröße · Strg+Z nimmt den letzten Strich zurück.",
       "FogNone": "Hier gibt es noch keinen Wolkennebel. Bedecke die Karte über den Knopf „Wolkennebel“ oder male Wolken mit „Wolken malen“.",
-      "PeakHint": "Umrande den Gipfel auf der Karte: Klicks setzen Punkte, Doppelklick oder Enter schließt. Rechtsklick auf einen fertigen Gipfel löscht ihn."
+      "PeakHint": "Umrande den Gipfel auf der Karte: Klicks setzen Punkte, Doppelklick oder Enter schließt. Ein Klick in einen fertigen Gipfel wählt ihn zum Bearbeiten aus.",
+      "PeakEditHint": "Gipfel bearbeiten: Punkte ziehen verschiebt sie · „+“ auf einer Kante ziehen fügt einen Punkt ein · Rechtsklick auf einen Punkt löscht ihn · in den Gipfel klicken und ziehen verschiebt ihn · Rechtsklick in den Gipfel löscht ihn."
     },
     "List": {
       "Title": "Atlas",

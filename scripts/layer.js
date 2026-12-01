@@ -1,7 +1,7 @@
 import {
   MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
   playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH, cloudLevel,
-  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog, gmVisionOn, anchorOf
+  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog, gmVisionOn, anchorOf, getPeaks, savePeaks
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
@@ -74,6 +74,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( key === this.#interactionKey ) return;
     if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
     if ( !this.active || (this.currentTool !== "select") ) this.deselect();
+    if ( !this.active || (this.currentTool !== "peak") ) this.deselectPeak();
     this.applyInteractivity();
     this.updateVisibility();
     this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
@@ -82,6 +83,14 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Marker whose points are being edited (routes, areas, curved labels). */
   #selectedId = null;
+
+  /** Peak whose outline is being edited (with the peak tool). */
+  #selectedPeakId = null;
+
+  /** Dragging a whole peak: {id, origin, moved, delta}. */
+  #peakMove = null;
+
+  #peakHintShown = false;
 
   /** Active drag of a single point: {marker, pts, index}. */
   #vertexDrag = null;
@@ -150,7 +159,6 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.pins = this.addChild(new PIXI.Container());
     this.fx = this.addChild(new PIXI.Container());
     this.preview = this.addChild(new PIXI.Graphics());
-    this.handles = this.addChild(new PIXI.Container());
     this.#selectedId = null;
     this.interactiveChildren = true;
     this.#interactionKey = null;
@@ -167,16 +175,21 @@ export class AtlasMarkerLayer extends BaseLayer {
   /**
    * The sky: cloud fog and area clouds, high up in the interface group so they hide tokens,
    * markers and notes from players. Only the controls (ruler, pings, cursors) stay above.
-   * Not interactive, so the GM can still click through to what lies below.
+   * Clouds are not interactive, so the GM can still click through to what lies below.
    */
   #buildSky() {
     const sky = new PIXI.Container();
-    sky.eventMode = "none";
+    // Passive: the sky itself catches nothing, only the point handles in it do
+    sky.eventMode = "passive";
     sky.zIndex = SKY_Z_INDEX;
     this.fogRoot = sky.addChild(new PIXI.Container());
     this.clouds = sky.addChild(new PIXI.Container());
     this.peaksRoot = sky.addChild(new PIXI.Container());
+    for ( const c of [this.fogRoot, this.clouds, this.peaksRoot] ) c.eventMode = "none";
+    // Point handles above the clouds, so shapes and peaks stay editable under a cloud cover
+    this.handles = sky.addChild(new PIXI.Container());
     this.brushCursor = sky.addChild(new PIXI.Graphics());
+    this.brushCursor.eventMode = "none";
     const parent = canvas.interface ?? this;
     parent.addChild(sky);
     if ( parent.sortableChildren ) parent.sortDirty = true;
@@ -188,6 +201,41 @@ export class AtlasMarkerLayer extends BaseLayer {
   refreshPeaks() {
     try { this.peaks?.refresh(); }
     catch(err) { console.error(`${MODULE_ID} | Could not draw the peaks`, err); }
+    if ( !this.#vertexDrag && !this.#peakMove ) this.#drawHandles();
+  }
+
+  /** Drag a whole peak outline (handles follow; the peak is redrawn once saved). */
+  #startPeakMove(peak, origin) {
+    this.#peakMove = { id: peak.id, origin, moved: false, delta: { dx: 0, dy: 0 } };
+    window.addEventListener("pointermove", this.#onPeakMove);
+    window.addEventListener("pointerup", this.#onPeakUp);
+  }
+
+  #onPeakMove = event => {
+    const move = this.#peakMove;
+    if ( !move ) return;
+    const p = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+    const dx = p.x - move.origin.x, dy = p.y - move.origin.y;
+    if ( !move.moved && (Math.hypot(dx, dy) * canvas.stage.scale.x < 5) ) return;
+    move.moved = true;
+    move.delta = { dx, dy };
+    this.handles?.position.set(dx, dy);
+  };
+
+  #onPeakUp = async () => {
+    const move = this.#peakMove;
+    this.#endPeakMove();
+    if ( !move?.moved ) return;
+    const { dx, dy } = move.delta;
+    await savePeaks(getPeaks().map(p => (p.id === move.id
+      ? { ...p, points: p.points.map((v, i) => Math.round(v + (i % 2 === 0 ? dx : dy))) } : p)));
+  };
+
+  #endPeakMove() {
+    this.#peakMove = null;
+    this.handles?.position.set(0, 0);
+    window.removeEventListener("pointermove", this.#onPeakMove);
+    window.removeEventListener("pointerup", this.#onPeakUp);
   }
 
   /** Cloud cover at a scene point (0..1): cloud fog, or the clouds of an unknown/rumored area. */
@@ -225,7 +273,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.cancelDrawing();
     this.#endDrag();
     this.#endVertexDrag();
-    this.#selectedId = null;
+    this.#endPeakMove();
+    this.#selectedId = this.#selectedPeakId = null;
     this.#hideTooltip();
     this.#stopAnimations();
     this.#markers.clear();
@@ -331,6 +380,45 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#drawHandles();
   }
 
+  selectPeak(id) {
+    this.#selectedId = null;
+    this.#selectedPeakId = id;
+    this.#drawHandles();
+    if ( !this.#peakHintShown ) {
+      this.#peakHintShown = true;
+      ui.notifications.info(t("Notify.PeakEditHint"));
+    }
+  }
+
+  deselectPeak() {
+    if ( !this.#selectedPeakId ) return;
+    this.#selectedPeakId = null;
+    this.#drawHandles();
+  }
+
+  /** What the handles edit: a peak outline or a marker's points. */
+  get #editTarget() {
+    if ( this.#selectedPeakId ) {
+      const peak = getPeaks().find(p => p.id === this.#selectedPeakId);
+      if ( !peak ) {
+        this.#selectedPeakId = null;
+        return null;
+      }
+      return { kind: "peak", id: peak.id, points: peak.points, closed: true, min: 3 };
+    }
+    const m = this.selectedMarker;
+    if ( !m || !this.#hasPoints(m) ) return null;
+    return { kind: "marker", id: m.id, points: m.points, closed: m.type === "area", min: this.#minPoints(m), marker: m };
+  }
+
+  /** Save edited points of a peak or marker. */
+  async #saveTarget(target, pts) {
+    if ( target.kind === "peak" ) {
+      return savePeaks(getPeaks().map(p => (p.id === target.id ? { ...p, points: pts.map(Math.round) } : p)));
+    }
+    return this.#savePoints(target.marker, pts);
+  }
+
   /**
    * Draw the handles of the selected marker: a big handle per point, a small one in the
    * middle of each edge (drag it to insert a point). Optional `pts` draws a temporary state while dragging.
@@ -339,13 +427,13 @@ export class AtlasMarkerLayer extends BaseLayer {
     const c = this.handles;
     if ( !c ) return;
     for ( const child of c.removeChildren() ) child.destroy({ children: true });
-    const m = this.selectedMarker;
-    if ( !m || !game.user.isGM || !this.active || !this.#hasPoints(m) ) {
-      if ( this.#selectedId && !m ) this.#selectedId = null;
+    const target = this.#editTarget;
+    if ( !target || !game.user.isGM || !this.active ) {
+      if ( this.#selectedId && !this.selectedMarker ) this.#selectedId = null;
       return;
     }
-    pts ??= m.points;
-    const closed = m.type === "area";
+    pts ??= target.points;
+    const closed = target.closed;
     const n = pts.length / 2;
 
     // Outline of the selected shape (1px, independent of zoom)
@@ -393,16 +481,16 @@ export class AtlasMarkerLayer extends BaseLayer {
   #onHandleDown(event, index, insert) {
     event.stopPropagation();
     this.#hideTooltip();
-    const m = this.selectedMarker;
-    if ( !m ) return;
-    const pts = [...m.points];
+    const target = this.#editTarget;
+    if ( !target ) return;
+    const pts = [...target.points];
 
     // Right-click on a point removes it
     if ( event.button === 2 ) {
       if ( insert ) return;
-      if ( pts.length / 2 <= this.#minPoints(m) ) return ui.notifications.warn(t(m.type === "area" ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
+      if ( pts.length / 2 <= target.min ) return ui.notifications.warn(t(target.closed ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
       pts.splice(index * 2, 2);
-      return this.#savePoints(m, pts);
+      return this.#saveTarget(target, pts);
     }
     if ( event.button !== 0 ) return;
 
@@ -411,9 +499,9 @@ export class AtlasMarkerLayer extends BaseLayer {
       const a = index - 1, b = index % n;
       pts.splice(index * 2, 0, (pts[a * 2] + pts[b * 2]) / 2, (pts[(a * 2) + 1] + pts[(b * 2) + 1]) / 2);
     }
-    this.#vertexDrag = { marker: m, pts, index, insert, moved: false };
+    this.#vertexDrag = { target, pts, index, insert, moved: false };
     // Fade the real shape while its preview is dragged
-    for ( const obj of this.#objectsOf(m) ) obj.alpha *= 0.35;
+    if ( target.marker ) for ( const obj of this.#objectsOf(target.marker) ) obj.alpha *= 0.35;
     window.addEventListener("pointermove", this.#onVertexMove);
     window.addEventListener("pointerup", this.#onVertexUp);
   }
@@ -436,14 +524,17 @@ export class AtlasMarkerLayer extends BaseLayer {
     const drag = this.#vertexDrag;
     this.#endVertexDrag();
     if ( !drag ) return;
-    // Merge onto the marker as it is now (another client may have changed it during the drag)
-    const current = this.#markers.get(drag.marker.id) ?? drag.marker;
+    // Compare with (and merge onto) the current state: another client may have changed it
+    const target = drag.target;
+    const peak = target.kind === "peak";
+    const current = peak ? getPeaks().find(p => p.id === target.id) : (this.#markers.get(target.id) ?? target.marker);
+    if ( !current ) return this.#drawHandles();
     const pts = drag.pts.map(Math.round);
     const unchanged = (pts.length === current.points?.length) && pts.every((v, i) => v === current.points[i]);
     // A plain click on a point, or dropping it where it was, changes nothing and triggers
-    // no scene update, so restore the faded shape here
-    if ( unchanged ) return this.refreshMarkers();
-    await this.#savePoints(current, pts);
+    // no scene update, so restore the shape and handles here
+    if ( unchanged ) return peak ? this.#drawHandles() : this.refreshMarkers();
+    await this.#saveTarget(peak ? target : { ...target, marker: current }, pts);
   };
 
   #endVertexDrag() {
@@ -963,6 +1054,16 @@ export class AtlasMarkerLayer extends BaseLayer {
     if ( !game.user.isGM ) return;
     if ( tool in BRUSH_TOOLS ) return this.fog?.beginStroke(BRUSH_TOOLS[tool], pos);
     if ( (tool === "pin") || (tool === "label") ) return editMarker(createMarkerData(tool, pos), { isNew: true });
+    // Peak tool: a click into a peak selects it (and drags it); a click beside a selected
+    // peak only deselects it; otherwise a new outline begins
+    if ( (tool === "peak") && !this.#drawing ) {
+      const peak = this.peaks?.peakAt(pos.x, pos.y);
+      if ( peak ) {
+        if ( this.#selectedPeakId !== peak.id ) this.selectPeak(peak.id);
+        return this.#startPeakMove(peak, pos);
+      }
+      if ( this.#selectedPeakId ) return this.deselectPeak();
+    }
     if ( tool in POLY_TOOLS ) return this.#addPoint(tool, pos);
   }
 
