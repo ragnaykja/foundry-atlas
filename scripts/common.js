@@ -279,6 +279,16 @@ export function saveFog(fog, scene = canvas.scene) {
   return scene.update({ [`flags.${MODULE_ID}.fog`]: { enabled: !!fog.enabled, initial: fog.initial, strokes: fog.strokes } });
 }
 
+/** Peaks rising out of the clouds: outlines of map pieces drawn above the clouds. */
+export function getPeaks(scene = canvas.scene) {
+  const peaks = scene?.getFlag(MODULE_ID, "peaks");
+  return Array.isArray(peaks) ? peaks.filter(p => p?.id && Array.isArray(p.points) && (p.points.length >= 6)) : [];
+}
+
+export function savePeaks(peaks, scene = canvas.scene) {
+  return scene.update({ [`flags.${MODULE_ID}.peaks`]: peaks });
+}
+
 /** Categories in use on a scene, for datalists and the legend. */
 export function categoriesOf(markers) {
   const map = new Map();

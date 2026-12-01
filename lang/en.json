@@ -13,7 +13,8 @@
       "FogReveal": "Brush clouds away",
       "FogCover": "Paint clouds",
       "Fog": "Cloud fog: cover / clear everything",
-      "GmVision": "GM vision: translucent clouds (off = player view)"
+      "GmVision": "GM vision: translucent clouds (off = player view)",
+      "Peak": "Peak above the clouds (draw an outline)"
     },
     "Types": {
       "pin": "Location",
@@ -164,7 +165,8 @@
       "NeedGM": "A GM must be online to save notes.",
       "VertexHint": "Drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click the shape again to open its settings.",
       "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke.",
-      "FogNone": "There is no cloud fog here yet. Cover the map with the “Cloud fog” button or paint clouds with “Paint clouds”."
+      "FogNone": "There is no cloud fog here yet. Cover the map with the “Cloud fog” button or paint clouds with “Paint clouds”.",
+      "PeakHint": "Outline the peak on the map: clicks place points, double-click or Enter closes it. Right-click a finished peak to delete it."
     },
     "List": {
       "Title": "Atlas",
@@ -249,6 +251,11 @@
       "Undo": "Undo",
       "ConfirmCover": "Cover the whole scene with clouds? All previous strokes are lost.",
       "ConfirmClear": "Let all clouds drift away and remove the cloud fog? All strokes are lost."
+    },
+    "Peak": {
+      "NoBackground": "This scene has no background image – peaks need a map image.",
+      "DeleteTitle": "Delete peak",
+      "DeleteConfirm": "Delete this peak?"
     }
   }
 }

@@ -84,6 +84,7 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "select", title: "ATLAS.Tools.Select", icon: "fa-solid fa-arrow-pointer", visible: true },
     { name: "pin", title: "ATLAS.Tools.Pin", icon: "fa-solid fa-location-dot", visible: isGM },
     { name: "area", title: "ATLAS.Tools.Area", icon: "fa-solid fa-draw-polygon", visible: isGM },
+    { name: "peak", title: "ATLAS.Tools.Peak", icon: "fa-solid fa-mountain", visible: isGM },
     { name: "route", title: "ATLAS.Tools.Route", icon: "fa-solid fa-route", visible: isGM },
     { name: "label", title: "ATLAS.Tools.Label", icon: "fa-solid fa-font", visible: isGM },
     { name: "curve", title: "ATLAS.Tools.Curve", icon: "fa-solid fa-bezier-curve", visible: isGM },
@@ -133,7 +134,7 @@ Hooks.on("renderSceneControls", () => {
   const layer = canvas?.[LAYER_NAME];
   if ( !layer ) return;
   const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( !["area", "curve", "route"].includes(tool) ) layer.cancelDrawing();
+  if ( !["area", "peak", "curve", "route"].includes(tool) ) layer.cancelDrawing();
   layer.applyInteractivity();
   layer.updateVisibility();
 });
@@ -149,6 +150,7 @@ Hooks.on("updateScene", (scene, changes) => {
   if ( scene !== canvas.scene ) return;
   const layer = canvas[LAYER_NAME];
   if ( foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.fog`) ) layer?.refreshFog();
+  if ( foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.peaks`) ) layer?.refreshPeaks();
   if ( !foundry.utils.hasProperty(changes, `flags.${MODULE_ID}.markers`) ) return;
   layer?.refreshMarkers();
   MarkerList.refresh();

@@ -13,6 +13,7 @@ import { showStateMenu } from "./menu.js";
 import { saveNote } from "./notes.js";
 import { CloudFog, BRUSH_TOOLS } from "./fog.js";
 import { MarkerList } from "./list.js";
+import { CloudPeaks, addPeak, removePeak } from "./peaks.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
 
@@ -23,9 +24,11 @@ const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.po
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
 
 /** Tools that place something by clicking on the map. */
-const CREATE_TOOLS = ["pin", "area", "label", "curve", "route", "note", ...Object.keys(BRUSH_TOOLS)];
+const CREATE_TOOLS = ["pin", "area", "peak", "label", "curve", "route", "note", ...Object.keys(BRUSH_TOOLS)];
 /** Tools that draw a polyline point by point. */
-const POLY_TOOLS = { area: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 } };
+const POLY_TOOLS = {
+  area: { closed: true, min: 3 }, peak: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 }
+};
 
 /**
  * Canvas layer that renders all map markers of the current scene according to their
@@ -74,6 +77,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.applyInteractivity();
     this.updateVisibility();
     this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
+    this.peaks?.drawOutlines(this.active && game.user.isGM && (this.currentTool === "peak"));
   };
 
   /** Marker whose points are being edited (routes, areas, curved labels). */
@@ -90,6 +94,7 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Gentle drift of all resting clouds. */
   #cloudTick = () => {
+    this.peaks?.update((x, y) => this.cloudCoverAt(x, y), this.cloudAlpha);
     const covers = [...(this.clouds?.children ?? []), this.fog?.cover].filter(Boolean);
     if ( !covers.length ) return;
     const time = performance.now() / 1000;
@@ -153,7 +158,9 @@ export class AtlasMarkerLayer extends BaseLayer {
     canvas.app.ticker.add(this.#watchTool);
     canvas.app.ticker.add(this.#cloudTick);
     this.fog = new CloudFog(this.fogRoot, this.brushCursor);
+    this.peaks = new CloudPeaks(this.peaksRoot);
     this.refreshFog({ animate: false });
+    this.refreshPeaks();
     await this.refreshMarkers();
   }
 
@@ -168,12 +175,30 @@ export class AtlasMarkerLayer extends BaseLayer {
     sky.zIndex = SKY_Z_INDEX;
     this.fogRoot = sky.addChild(new PIXI.Container());
     this.clouds = sky.addChild(new PIXI.Container());
+    this.peaksRoot = sky.addChild(new PIXI.Container());
     this.brushCursor = sky.addChild(new PIXI.Graphics());
     const parent = canvas.interface ?? this;
     parent.addChild(sky);
     if ( parent.sortableChildren ) parent.sortDirty = true;
     else parent.sortChildren?.();
     this.sky = sky;
+  }
+
+  /** Rebuild the peaks rising out of the clouds from the scene flags. */
+  refreshPeaks() {
+    try { this.peaks?.refresh(); }
+    catch(err) { console.error(`${MODULE_ID} | Could not draw the peaks`, err); }
+  }
+
+  /** Cloud cover at a scene point (0..1): cloud fog, or the clouds of an unknown/rumored area. */
+  cloudCoverAt(x, y) {
+    if ( this.fog?.isCovered(x, y) ) return 1;
+    let cover = 0;
+    for ( const a of getMarkers() ) {
+      const level = cloudLevel(a);
+      if ( (level > cover) && new PIXI.Polygon(a.points).contains(x, y) ) cover = level;
+    }
+    return cover;
   }
 
   /** Bring the cloud fog in line with the scene flags. */
@@ -205,8 +230,9 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.#stopAnimations();
     this.#markers.clear();
     this.fog?.destroy();
+    this.peaks?.destroy();
     this.sky?.destroy({ children: true });
-    this.fog = this.fogRoot = this.brushCursor = this.sky = null;
+    this.fog = this.peaks = this.fogRoot = this.peaksRoot = this.brushCursor = this.sky = null;
     this.areas = this.routes = this.clouds = this.labels = this.pins = this.fx = this.preview = this.handles = null;
     return super._tearDown(options);
   }
@@ -945,7 +971,13 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   _onClickRight(event) {
-    if ( this.#drawing ) this.#removeLastPoint();
+    if ( this.#drawing ) return this.#removeLastPoint();
+    // Peak tool: right-click on a peak removes it
+    if ( game.user.isGM && (this.currentTool === "peak") ) {
+      const origin = event.interactionData?.origin ?? event.getLocalPosition(canvas.stage);
+      const peak = this.peaks?.peakAt(origin.x, origin.y);
+      if ( peak ) return removePeak(peak);
+    }
   }
 
   #addPoint(mode, pos) {
@@ -954,7 +986,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       this.#drawing = { mode, pts: [] };
       window.addEventListener("pointermove", this.#onDrawMove);
       window.addEventListener("keydown", this.#onDrawKey, { capture: true });
-      ui.notifications.info(t(mode === "area" ? "Notify.AreaHint" : "Notify.LineHint"));
+      ui.notifications.info(t(mode === "peak" ? "Notify.PeakHint" : (POLY_TOOLS[mode].closed ? "Notify.AreaHint" : "Notify.LineHint")));
     }
     const { pts } = this.#drawing;
     // Clicking near the first point closes an area
@@ -1016,11 +1048,15 @@ export class AtlasMarkerLayer extends BaseLayer {
     while ( (pts.length >= 4) && (Math.hypot(pts.at(-2) - pts.at(-4), pts.at(-1) - pts.at(-3)) < 2) ) pts.splice(-2, 2);
     const { min } = POLY_TOOLS[mode];
     if ( pts.length < min * 2 ) {
-      ui.notifications.warn(t(mode === "area" ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
+      ui.notifications.warn(t(POLY_TOOLS[mode].closed ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
       return;
     }
     const points = pts.map(Math.round);
     this.cancelDrawing();
+    if ( mode === "peak" ) {
+      if ( !this.peaks?.background ) return ui.notifications.warn(t("Peak.NoBackground"));
+      return addPeak(points);
+    }
     if ( mode === "area" ) {
       const center = polygonCenter(points);
       return editMarker(createMarkerData("area", { points, x: Math.round(center.x), y: Math.round(center.y) }), { isNew: true });

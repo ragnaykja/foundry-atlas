@@ -13,7 +13,8 @@
       "FogReveal": "Wolken wegwischen (Pinsel)",
       "FogCover": "Wolken malen (Pinsel)",
       "Fog": "Wolkennebel: alles bedecken / freigeben",
-      "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)"
+      "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)",
+      "Peak": "Gipfel über den Wolken (Umriss zeichnen)"
     },
     "Types": {
       "pin": "Ort",
@@ -164,7 +165,8 @@
       "NeedGM": "Zum Speichern von Notizen muss eine Spielleitung online sein.",
       "VertexHint": "Punkte ziehen zum Verschieben · „+“ auf einer Kante ziehen fügt einen Punkt ein · Rechtsklick auf einen Punkt löscht ihn · erneuter Klick auf die Form öffnet die Einstellungen.",
       "FogHint": "Ziehen zum Malen · [ und ] ändern die Pinselgröße · Strg+Z nimmt den letzten Strich zurück.",
-      "FogNone": "Hier gibt es noch keinen Wolkennebel. Bedecke die Karte über den Knopf „Wolkennebel“ oder male Wolken mit „Wolken malen“."
+      "FogNone": "Hier gibt es noch keinen Wolkennebel. Bedecke die Karte über den Knopf „Wolkennebel“ oder male Wolken mit „Wolken malen“.",
+      "PeakHint": "Umrande den Gipfel auf der Karte: Klicks setzen Punkte, Doppelklick oder Enter schließt. Rechtsklick auf einen fertigen Gipfel löscht ihn."
     },
     "List": {
       "Title": "Atlas",
@@ -249,6 +251,11 @@
       "Undo": "Rückgängig",
       "ConfirmCover": "Die ganze Szene mit Wolken bedecken? Alle bisherigen Striche gehen verloren.",
       "ConfirmClear": "Alle Wolken abziehen lassen und den Wolkennebel entfernen? Alle Striche gehen verloren."
+    },
+    "Peak": {
+      "NoBackground": "Diese Szene hat kein Hintergrundbild – Gipfel brauchen ein Kartenbild.",
+      "DeleteTitle": "Gipfel löschen",
+      "DeleteConfirm": "Diesen Gipfel löschen?"
     }
   }
 }
