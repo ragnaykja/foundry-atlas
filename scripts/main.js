@@ -53,6 +53,14 @@ Hooks.once("init", () => {
     range: { min: 0.05, max: 1, step: 0.05 }
   });
 
+  // Marker templates (one list for the world)
+  game.settings.register(MODULE_ID, "templates", { scope: "world", config: false, type: Array, default: [] });
+
+  // Weather: drifting cloud pattern (grid squares per second, 0 = still) and time-of-day light
+  const relight = () => canvas?.[LAYER_NAME]?.markLightDirty();
+  register("cloudDrift", Number, 0.15, { range: { min: 0, max: 1, step: 0.05 }, onChange: relight });
+  register("timeOfDay", Boolean, true, { onChange: relight });
+
   // Per viewer: categories hidden via the legend
   game.settings.register(MODULE_ID, "hiddenCategories", {
     scope: "client",
@@ -90,6 +98,7 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "peak", title: "ATLAS.Tools.Peak", icon: "fa-solid fa-mountain", visible: isGM },
     { name: "route", title: "ATLAS.Tools.Route", icon: "fa-solid fa-route", visible: isGM },
     { name: "label", title: "ATLAS.Tools.Label", icon: "fa-solid fa-font", visible: isGM },
+    { name: "stamp", title: "ATLAS.Tools.Stamp", icon: "fa-solid fa-stamp", visible: isGM },
     { name: "curve", title: "ATLAS.Tools.Curve", icon: "fa-solid fa-bezier-curve", visible: isGM },
     { name: "fogReveal", title: "ATLAS.Tools.FogReveal", icon: "fa-solid fa-wind", visible: isGM },
     { name: "fogCover", title: "ATLAS.Tools.FogCover", icon: "fa-solid fa-cloud", visible: isGM },
@@ -137,10 +146,13 @@ Hooks.on("renderSceneControls", () => {
   const layer = canvas?.[LAYER_NAME];
   if ( !layer ) return;
   const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( !["area", "peak", "curve", "route"].includes(tool) ) layer.cancelDrawing();
+  if ( !["area", "peak", "curve", "route", "stamp"].includes(tool) ) layer.cancelDrawing();
   layer.applyInteractivity();
   layer.updateVisibility();
 });
+
+// Time of day follows Foundry's world clock
+Hooks.on("updateWorldTime", () => canvas?.[LAYER_NAME]?.markLightDirty());
 
 // Detail tiers depend on the zoom level
 Hooks.on("canvasPan", () => canvas?.[LAYER_NAME]?.updateVisibility());

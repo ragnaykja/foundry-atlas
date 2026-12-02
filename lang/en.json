@@ -14,7 +14,8 @@
       "FogCover": "Paint clouds",
       "Fog": "Cloud fog: cover / clear everything",
       "GmVision": "GM vision: translucent clouds (off = player view)",
-      "Peak": "Peak above the clouds (draw an outline)"
+      "Peak": "Peak above the clouds (draw an outline)",
+      "Stamp": "Place template"
     },
     "Types": {
       "pin": "Location",
@@ -153,7 +154,8 @@
       "ViewScene": "View scene",
       "ActivateScene": "Activate for everyone",
       "Edit": "Edit",
-      "Browse": "Browse"
+      "Browse": "Browse",
+      "SaveTemplate": "As template"
     },
     "Notify": {
       "AreaTooFew": "An area needs at least 3 points.",
@@ -231,6 +233,14 @@
       "gmCloudOpacity": {
         "Name": "GM vision: cloud opacity",
         "Hint": "How clearly all GMs see area clouds and the cloud fog with GM vision on (eye button in the map marker toolbar). Applies to the whole world. Players always see the clouds solid."
+      },
+      "cloudDrift": {
+        "Name": "Drifting clouds (speed)",
+        "Hint": "How fast the cloud deck's pattern drifts with the wind, in grid squares per second. Revealed areas stay where they are; peaks stand still. 0 = off."
+      },
+      "timeOfDay": {
+        "Name": "Light follows game time",
+        "Hint": "Clouds and peaks are lit warm in the morning, orange in the evening and blue at night according to Foundry's game time; their shadows move with the sun. Note: game time 0 is midnight."
       }
     },
     "Unnamed": "(unnamed)",
@@ -267,6 +277,15 @@
       "TokenRadius": "Reveal range (squares)",
       "TokenDefault": "Scene value",
       "TokenHint": "Empty: player tokens use the scene's sight range. Above 0: this token clears the cloud fog with this range, whoever owns it (e.g. a party token). 0: never reveals."
+    },
+    "Template": {
+      "Title": "Templates",
+      "Empty": "No templates yet. Save a marker as a template with “As template” in its edit dialog.",
+      "Hint": "Click a template, then click the map. Areas, routes and curved labels are drawn as usual.",
+      "PickFirst": "Pick a template in the templates window first.",
+      "Save": "Save as template",
+      "Name": "Template name",
+      "Saved": "Template “{name}” saved."
     }
   }
 }

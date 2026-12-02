@@ -654,10 +654,18 @@ function fillWithCloudNoise(g, points, grid = 100) {
  */
 export function puffLook(p, grid = 100) {
   const variant = Math.floor((p.rnd * 9973) % PUFF_VARIANTS);
-  const jitter = (((p.rnd * 7919) % 1) - 0.5) * 0.2;
-  const shade = Math.max(0, Math.min(1, cloudNoiseAt(p.x, p.y, grid) + jitter));
+  return { texture: getPuffTexture(variant), tint: cloudTintAt(p.x, p.y, grid, p.rnd), alpha: 0.8 };
+}
+
+/**
+ * Cloud color at a point: the cloud noise's brightness there (plus a little per-puff variety)
+ * between the palette's darkest and lightest color. Drifting clouds sample it at a moving point.
+ */
+export function cloudTintAt(x, y, grid = 100, rnd = 0.5) {
+  const jitter = (((rnd * 7919) % 1) - 0.5) * 0.2;
+  const shade = Math.max(0, Math.min(1, cloudNoiseAt(x, y, grid) + jitter));
   const mix = i => Math.round(palette.dark[i] + ((palette.light[i] - palette.dark[i]) * shade));
-  return { texture: getPuffTexture(variant), tint: (mix(0) << 16) | (mix(1) << 8) | mix(2), alpha: 0.8 };
+  return (mix(0) << 16) | (mix(1) << 8) | mix(2);
 }
 
 let brushTexture = null;
@@ -778,6 +786,8 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   shape.beginFill(0xFFFFFF, 1).drawPolygon(points).endFill();
   const shadow = c.addChild(bakeSoft(shape, bounds, grid * CLOUD_CAST.blur).sprite);
   shadow.tint = CLOUD_CAST.color;
+  // Where it lies without offset; the light (time of day) decides the offset
+  shadow.atlasBase = { x: shadow.position.x, y: shadow.position.y };
   shadow.position.x += grid * CLOUD_CAST.x;
   shadow.position.y += grid * CLOUD_CAST.y;
 

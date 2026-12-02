@@ -9,6 +9,8 @@ Ein Foundry-VTT-Modul für Regions- und Weltkarten. Die Spielleitung markiert Or
 - **Entdeckung:** Jeder Marker ist unbekannt, ein Gerücht, bekannt oder besucht. Aufdecken mit Banner und Animation.
 - **Wolkennebel:** ein Kriegsnebel aus Wolken, frei oder Hexfeld für Hexfeld aufzudecken, auf Wunsch automatisch durch die Bewegung der Gruppe.
 - **Gipfel über den Wolken:** Berge aus dem Kartenbild ragen aus der Wolkendecke.
+- **Vorlagen:** häufige Marker einmal gestalten und danach mit einem Klick setzen.
+- **Wetter und Tageszeit:** Die Wolkendecke zieht mit dem Wind, Licht und Schatten folgen der Foundry-Spielzeit.
 - **Spieler-Notizen:** Spieler setzen eigene Pins, privat oder für die Gruppe.
 
 ## Werkzeuge
@@ -23,6 +25,7 @@ Alle Werkzeuge liegen in der Szenensteuerung unter **Kartenmarker**.
 | Route | GM | Punkte setzen, Doppelklick oder Enter beendet |
 | Beschriftung | GM | Auf die Karte klicken |
 | Bogen-Beschriftung | GM | Eine Linie zeichnen, der Text folgt ihr |
+| Vorlage setzen | GM | Vorlage im Fenster wählen, dann auf die Karte klicken |
 | Gipfel über den Wolken | GM | Umriss eines Bergs zeichnen |
 | Wolken wegwischen | GM | Pinsel: legt Karte frei |
 | Wolken malen | GM | Pinsel: deckt wieder zu |
@@ -63,6 +66,16 @@ Gebiete, Routen und Bogen-Beschriftungen lassen sich nachträglich umformen. Im 
 - **Personen vor Ort:** Akteure in den Marker ziehen. Spieler sehen nur Akteure, auf die sie Zugriff haben.
 - **Aufträge:** offen, erledigt oder gescheitert, auf Wunsch geheim.
 
+### Vorlagen
+
+Für Marker, die du oft brauchst (Taverne, Dorf, Dungeon, Sumpfgebiet …):
+
+1. **Speichern:** Im Bearbeiten-Dialog eines Markers auf **Als Vorlage** klicken. Der Marker wird gespeichert, sein Aussehen zusätzlich als Vorlage unter einem Namen deiner Wahl – Symbol, Form, Abzeichen, Farben, Schrift, Stil, Kategorie, Detailstufe und Wissensstand. Ort und Beschreibung gehören nicht dazu.
+2. **Setzen:** Werkzeug **Vorlage setzen** wählen. Im Vorlagen-Fenster eine Vorlage anklicken, dann setzt jeder Klick auf die Karte sofort einen fertigen Marker, ohne Dialog. Gebiete, Routen und Bogen-Beschriftungen zeichnest du wie gewohnt, der Rest kommt aus der Vorlage.
+3. **Löschen:** im Vorlagen-Fenster über das ×.
+
+Vorlagen gelten für die ganze Welt.
+
 ### Spieler-Notizen
 
 Spieler setzen mit „Eigene Notiz“ eigene Pins, privat oder für die Gruppe sichtbar, und können sie verschieben und bearbeiten. Gespeichert wird über eine Spielleitung, die gerade online ist.
@@ -100,6 +113,20 @@ Bewegt sich die Gruppe, ziehen die Wolken entlang ihres Wegs ab – im Tempo des
 - **Reichweite eines Tokens:** in den Token-Einstellungen (Reiter *Sicht*) unter *Aufdeckungs-Reichweite*. Leer heißt Szenenwert, eine Zahl über 0 lässt diesen Token mit genau dieser Reichweite erkunden – auch einen Gruppen-Token, der dem GM gehört. 0 schaltet ihn ab.
 - Gespeichert wird über die aktive Spielleitung. Ohne GM online wird beim Bewegen nichts aufgedeckt.
 
+### Ziehende Wolken
+
+Das Muster der Wolkendecke – welche Partien hell, welche grau sind – zieht langsam mit dem Wind. Die Decke selbst bleibt, wo sie ist: Aufgedecktes bleibt aufgedeckt, und die Gipfel stehen still, was sie zusätzlich aus den Wolken hebt. Das Tempo stellst du unter *Ziehende Wolken (Tempo)* ein, 0 schaltet es ab.
+
+### Tageszeit
+
+Mit *Licht folgt der Spielzeit* richtet sich das Licht nach der Zeit, die Foundry intern zählt (`game.time.worldTime`, Tageslänge aus dem Kalender der Welt):
+
+- **Morgens** warmes Licht, **mittags** neutral, **abends** Orange, **nachts** dunkles Blau – auf Wolken und Gipfeln.
+- **Schatten** wandern mit der Sonne: morgens nach Westen, abends nach Osten, bei tiefer Sonne länger, nachts kaum sichtbar.
+- Wird die Spielzeit vorgestellt, ändert sich das Licht für alle sofort.
+
+Spielzeit 0 ist Mitternacht. Wer die Zeit nicht nutzt, schaltet die Einstellung ab.
+
 ### GM-Sicht
 
 Der Augen-Knopf schaltet zwischen durchscheinenden Wolken und der echten Spielersicht um. Er gilt für Wolkennebel, Gebietswolken und Gipfel und auch beim Pinseln. Wie durchscheinend, legt *GM-Sicht: Deckkraft der Wolken* in den Moduleinstellungen fest. Spieler sehen die Wolken immer voll deckend.
@@ -136,6 +163,8 @@ Gipfel brauchen ein Hintergrundbild der Szene.
 | Reisestrecke pro Tag | für die Reisezeit von Routen, 0 blendet sie aus |
 | Spieler-Notizen erlauben | erlaubt Spielern eigene Pins |
 | GM-Sicht: Deckkraft der Wolken | wie deutlich GMs die Wolken sehen, gilt für alle GMs |
+| Ziehende Wolken (Tempo) | wie schnell das Wolkenmuster zieht, 0 = aus |
+| Licht folgt der Spielzeit | Tageszeit-Licht und wandernde Schatten |
 
 **Pro Szene:** Erkunden-Sichtweite (Wolkennebel- oder Pinsel-Fenster).
 **Pro Token:** Aufdeckungs-Reichweite (Token-Einstellungen, Reiter *Sicht*).
@@ -160,7 +189,7 @@ Foundry VTT ab Version 12, freigegeben für Version 14.
 
 ## Technische Hinweise
 
-- Alle Daten liegen in den Flags der Szene unter `atlas-markers`: `markers` (Marker), `fog` (Wolkennebel), `peaks` (Gipfel) und `exploreRadius` (Sichtweite). Die Reichweite eines Tokens liegt in dessen Flags.
+- Alle Daten liegen in den Flags der Szene unter `atlas-markers`: `markers` (Marker), `fog` (Wolkennebel), `peaks` (Gipfel) und `exploreRadius` (Sichtweite). Die Reichweite eines Tokens liegt in dessen Flags, die Vorlagen in einer Welt-Einstellung.
 - Szenen-Flags werden an alle Clients übertragen. Was Spieler nicht wissen sollen, zeigt das Modul nirgends in der Oberfläche an; technisch steht es aber im Datensatz der Szene.
 - Wolken und Gipfel werden einmal vorberechnet und kosten im laufenden Spiel wenig Leistung.
 

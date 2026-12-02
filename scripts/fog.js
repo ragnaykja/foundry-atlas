@@ -268,6 +268,7 @@ export class CloudFog {
     // follows the visible cloud edge; a very low resolution makes it soft without a blur filter.
     this.cast = this.#makeMask(box, k * 0.15);
     const cast = this.cast.sprite;
+    cast.atlasBase = { x: cast.position.x, y: cast.position.y };
     cast.position.x += this.grid * CLOUD_CAST.x;
     cast.position.y += this.grid * CLOUD_CAST.y;
     cast.tint = CLOUD_CAST.color;
@@ -303,6 +304,7 @@ export class CloudFog {
       s.height = p.size * scale;
       s.rotation = p.rot;
       s.tint = look.tint;
+      s.rnd = p.rnd;
       s.home = { x: p.x, y: p.y };
       s.rest = { ...s.home };
       s.fullAlpha = look.alpha;

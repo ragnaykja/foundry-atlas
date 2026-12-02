@@ -202,13 +202,14 @@ export class CloudPeaks {
     shape.position.set(box.x, box.y);
     shape.scale.set(1 / k);
     const shadow = container.addChildAt(bakeSoft(shape, box, grid * SHADOW.blur, 384).sprite, 0);
+    shadow.atlasBase = { x: shadow.position.x, y: shadow.position.y };
     shadow.position.x += grid * SHADOW.x;
     shadow.position.y += grid * SHADOW.y;
     shadow.tint = CLOUD_CAST.color;
     shadow.alpha = SHADOW.alpha;
 
     this.root.addChild(container);
-    return { container, points: pts, level: 0, rt };
+    return { container, points: pts, level: 0, rt, piece, shadow };
   }
 
   /**
@@ -261,6 +262,23 @@ export class CloudPeaks {
       p.container.visible = p.level > 0.005;
     }
     if ( this.outlinesShown && ((this.frame % 8) === 1) ) this.drawOutlines(true); // line width follows the zoom
+  }
+
+  /**
+   * Time-of-day light: tint the peaks and let their shadows fall away from the sun.
+   * Peak shadows are shorter than cloud shadows (the peaks stand just above the deck).
+   * @param {{tint: number, shadow: {x: number, y: number, alpha: number}}} light
+   */
+  applyLight(light) {
+    const grid = this.grid;
+    const scale = Math.hypot(SHADOW.x, SHADOW.y) / Math.hypot(CLOUD_CAST.x, CLOUD_CAST.y);
+    for ( const p of this.peaks.values() ) {
+      if ( p.piece.destroyed ) continue;
+      p.piece.tint = light.tint;
+      const base = p.shadow.atlasBase;
+      p.shadow.position.set(base.x + (grid * light.shadow.x * scale), base.y + (grid * light.shadow.y * scale));
+      p.shadow.alpha = SHADOW.alpha * light.shadow.alpha;
+    }
   }
 
   /** Share of a peak's outline and middle that lies under clouds. */

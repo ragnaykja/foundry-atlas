@@ -5,6 +5,7 @@ import {
 } from "./common.js";
 import { announceIfRevealed } from "./discovery.js";
 import { saveNote, removeNote } from "./notes.js";
+import { promptTemplate } from "./templates.js";
 
 /** DialogV2 passes the element (v12) or the dialog instance (v13) to `render`. */
 const dialogElement = arg => (arg instanceof HTMLElement ? arg : arg?.element);
@@ -300,6 +301,13 @@ export async function editMarker(marker, { isNew = false } = {}) {
     default: true,
     callback: (event, button) => readForm(button)
   }];
+  // Save, and also keep the look as a template for the stamp tool
+  buttons.push({
+    action: "template",
+    label: t("Buttons.SaveTemplate"),
+    icon: "fa-solid fa-stamp",
+    callback: (event, button) => ({ ...readForm(button), asTemplate: true })
+  });
   if ( !isNew ) buttons.push({ action: "delete", label: t("Buttons.Delete"), icon: "fa-solid fa-trash", callback: () => "delete" });
   buttons.push({ action: "cancel", label: t("Buttons.Cancel"), icon: "fa-solid fa-xmark" });
 
@@ -315,6 +323,8 @@ export async function editMarker(marker, { isNew = false } = {}) {
 
   if ( !result || (result === "cancel") ) return;
   if ( result === "delete" ) return confirmDelete(marker);
+  const asTemplate = !!result.asTemplate;
+  delete result.asTemplate;
 
   // Merge onto the marker as it is now: it may have been moved or changed while the dialog was open
   const current = isNew ? marker : (currentMarker(marker.id) ?? marker);
@@ -337,6 +347,7 @@ export async function editMarker(marker, { isNew = false } = {}) {
   if ( stateOf(updated) === "rumor" ) ensureRumorOffset(updated);
   rememberStyle(updated);
   await saveMarker(updated);
+  if ( asTemplate ) await promptTemplate(updated);
   // Newly created markers appear quietly; revealing an existing one is announced
   if ( !isNew && setting("announceReveal") ) announceIfRevealed(previousState, updated);
 }

@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor, cloudTintAt
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -13,6 +13,8 @@ import { showStateMenu } from "./menu.js";
 import { saveNote } from "./notes.js";
 import { CloudFog, BRUSH_TOOLS } from "./fog.js";
 import { MarkerList } from "./list.js";
+import { currentLight, multiplyColor } from "./light.js";
+import { TemplatePanel, armedTemplate, templateMode, markerFromTemplate } from "./templates.js";
 import { CloudPeaks, addPeak, removePeak, footEdges, footAfterInsert, footAfterRemove, edgeAt, toggleFootEdge } from "./peaks.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
@@ -20,11 +22,14 @@ const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.Interac
 /** Clouds sit above tokens (200), notes (800) and lighting (900), below the controls (1000). */
 const SKY_Z_INDEX = 990;
 
+/** Direction the cloud pattern drifts in (to the right, slightly up). */
+const WIND_DIR = { x: 0.97, y: -0.24 };
+
 const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.pow(p - 1, 2));
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
 
 /** Tools that place something by clicking on the map. */
-const CREATE_TOOLS = ["pin", "area", "peak", "label", "curve", "route", "note", ...Object.keys(BRUSH_TOOLS)];
+const CREATE_TOOLS = ["pin", "area", "peak", "label", "curve", "route", "note", "stamp", ...Object.keys(BRUSH_TOOLS)];
 /** Tools that draw a polyline point by point. */
 const POLY_TOOLS = {
   area: { closed: true, min: 3 }, peak: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 }
@@ -72,13 +77,15 @@ export class AtlasMarkerLayer extends BaseLayer {
   #watchTool = () => {
     const key = `${this.active}|${this.currentTool}`;
     if ( key === this.#interactionKey ) return;
-    if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
+    if ( !(this.currentTool in POLY_TOOLS) && (this.currentTool !== "stamp") ) this.cancelDrawing();
     if ( !this.active || (this.currentTool !== "select") ) this.deselect();
     if ( !this.active || (this.currentTool !== "peak") ) this.deselectPeak();
     this.applyInteractivity();
     this.updateVisibility();
     this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
     this.peaks?.drawOutlines(this.active && game.user.isGM && (this.currentTool === "peak"));
+    if ( this.active && game.user.isGM && (this.currentTool === "stamp") ) TemplatePanel.show();
+    else TemplatePanel.hide();
   };
 
   /** Marker whose points are being edited (routes, areas, curved labels). */
@@ -116,11 +123,13 @@ export class AtlasMarkerLayer extends BaseLayer {
       }
     }
     const covers = [...(this.clouds?.children ?? []), this.fog?.cover].filter(Boolean);
-    if ( !covers.length ) return;
     const time = performance.now() / 1000;
+    this.#updateWeather(covers, time);
+    if ( !covers.length ) return;
+    const shadowStrength = CLOUD_CAST.alpha * this.#light.shadow.alpha;
     for ( const cover of covers ) {
       // The cast shadow fades with the cover's base (reveal, dissolve, roll-in)
-      if ( cover.shadow && cover.base && !cover.shadow.destroyed ) cover.shadow.alpha = CLOUD_CAST.alpha * cover.base.alpha;
+      if ( cover.shadow && cover.base && !cover.shadow.destroyed ) cover.shadow.alpha = shadowStrength * cover.base.alpha;
     }
     for ( const cover of covers ) {
       if ( cover.dissolving || !cover.puffs ) continue;
@@ -132,6 +141,49 @@ export class AtlasMarkerLayer extends BaseLayer {
       }
     }
   };
+
+  /** Current time-of-day light; computed on the first weather update, then when marked dirty. */
+  #light = { tint: 0xFFFFFF, shadow: { x: 0, y: 0, alpha: 1 } };
+
+  /** The light has to be applied again (world time or settings changed, clouds rebuilt). */
+  #lightDirty = true;
+
+  #weatherFrame = 0;
+
+  markLightDirty() {
+    this.#lightDirty = true;
+  }
+
+  /**
+   * Wind and light. The cloud pattern (which puff is bright, which grey) slides with the wind,
+   * so the deck seems to drift while the cover itself, and what it hides, stays in place.
+   * The time-of-day light tints clouds and peaks and moves their shadows.
+   */
+  #updateWeather(covers, time) {
+    const drift = Math.max(0, Number(setting("cloudDrift")) || 0);
+    const frame = this.#weatherFrame++;
+    const relight = this.#lightDirty;
+    if ( !relight && (!drift || (frame % 6)) ) return;
+    this.#lightDirty = false;
+    if ( relight ) this.#light = currentLight();
+    const light = this.#light;
+    const grid = canvas.grid?.size ?? 100;
+    const travel = drift * grid * time; // grid squares per second
+    const ox = WIND_DIR.x * travel, oy = WIND_DIR.y * travel;
+    for ( const cover of covers ) {
+      for ( const s of cover.puffs ?? [] ) {
+        if ( !relight && (s.visible === false) ) continue;
+        s.tint = multiplyColor(cloudTintAt(s.home.x - ox, s.home.y - oy, grid, s.rnd), light.tint);
+      }
+      if ( !relight ) continue;
+      if ( cover.base && !cover.base.destroyed ) cover.base.tint = light.tint;
+      const shadow = cover.shadow;
+      if ( shadow?.atlasBase && !shadow.destroyed ) {
+        shadow.position.set(shadow.atlasBase.x + (grid * light.shadow.x), shadow.atlasBase.y + (grid * light.shadow.y));
+      }
+    }
+    if ( relight ) this.peaks?.applyLight(light);
+  }
 
   /** How opaque clouds are for this user: players always see them solid, the GM per GM vision. */
   get cloudAlpha() {
@@ -210,6 +262,7 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Rebuild the peaks rising out of the clouds from the scene flags. */
   refreshPeaks() {
+    this.markLightDirty();
     try { this.peaks?.refresh(); }
     catch(err) { console.error(`${MODULE_ID} | Could not draw the peaks`, err); }
     if ( !this.#vertexDrag && !this.#peakMove ) this.#drawHandles();
@@ -262,6 +315,7 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   /** Bring the cloud fog in line with the scene flags. */
   refreshFog({ animate = true } = {}) {
+    this.markLightDirty();
     try { this.fog?.refresh(getFog(), { animate }); }
     catch(err) { console.error(`${MODULE_ID} | Could not draw the cloud fog`, err); }
     MarkerList.refresh();
@@ -352,6 +406,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     this.pins.children.sort((a, b) => a.y - b.y);
     this.#renderClouds();
+    this.markLightDirty();
     this.applyInteractivity();
     this.updateVisibility();
     // Keep the selection (and its handles) across saves
@@ -883,7 +938,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     const tool = this.currentTool;
     this.#interactionKey = `${this.active}|${tool}`;
     const creating = this.active && CREATE_TOOLS.includes(tool);
-    const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS));
+    const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS) || (tool === "stamp"));
     for ( const pin of this.pins.children ) {
       pin.eventMode = (pin.atlasPassive || polyline) ? "none" : "static";
       pin.cursor = "pointer";
@@ -1072,6 +1127,14 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     if ( !game.user.isGM ) return;
     if ( tool in BRUSH_TOOLS ) return this.fog?.beginStroke(BRUSH_TOOLS[tool], pos);
+    // Stamp: a click places a finished marker from the armed template; lines are drawn first
+    if ( tool === "stamp" ) {
+      const tpl = armedTemplate();
+      if ( !tpl ) return ui.notifications.info(t("Template.PickFirst"));
+      const mode = templateMode(tpl);
+      if ( mode in POLY_TOOLS ) return this.#addPoint(mode, pos, tpl);
+      return saveMarker(markerFromTemplate(tpl, pos));
+    }
     if ( (tool === "pin") || (tool === "label") ) return editMarker(createMarkerData(tool, pos), { isNew: true });
     // Peak tool: a click into a peak selects it (and drags it); a click beside a selected
     // peak only deselects it; otherwise a new outline begins
@@ -1106,10 +1169,10 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
   }
 
-  #addPoint(mode, pos) {
-    if ( this.#drawing && (this.#drawing.mode !== mode) ) this.cancelDrawing();
+  #addPoint(mode, pos, template = null) {
+    if ( this.#drawing && ((this.#drawing.mode !== mode) || (this.#drawing.template !== template)) ) this.cancelDrawing();
     if ( !this.#drawing ) {
-      this.#drawing = { mode, pts: [] };
+      this.#drawing = { mode, pts: [], template };
       window.addEventListener("pointermove", this.#onDrawMove);
       window.addEventListener("keydown", this.#onDrawKey, { capture: true });
       ui.notifications.info(t(mode === "peak" ? "Notify.PeakHint" : (POLY_TOOLS[mode].closed ? "Notify.AreaHint" : "Notify.LineHint")));
@@ -1179,6 +1242,8 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     const points = pts.map(Math.round);
     this.cancelDrawing();
+    // Drawn with the stamp tool: the template gives everything else, no dialog
+    if ( drawing.template ) return saveMarker(markerFromTemplate(drawing.template, { points }));
     if ( mode === "peak" ) {
       if ( !this.peaks?.background ) return ui.notifications.warn(t("Peak.NoBackground"));
       return addPeak(points);

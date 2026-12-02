@@ -14,7 +14,8 @@
       "FogCover": "Wolken malen (Pinsel)",
       "Fog": "Wolkennebel: alles bedecken / freigeben",
       "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)",
-      "Peak": "Gipfel über den Wolken (Umriss zeichnen)"
+      "Peak": "Gipfel über den Wolken (Umriss zeichnen)",
+      "Stamp": "Vorlage setzen"
     },
     "Types": {
       "pin": "Ort",
@@ -153,7 +154,8 @@
       "ViewScene": "Szene ansehen",
       "ActivateScene": "Für alle aktivieren",
       "Edit": "Bearbeiten",
-      "Browse": "Durchsuchen"
+      "Browse": "Durchsuchen",
+      "SaveTemplate": "Als Vorlage"
     },
     "Notify": {
       "AreaTooFew": "Ein Gebiet braucht mindestens 3 Punkte.",
@@ -231,6 +233,14 @@
       "gmCloudOpacity": {
         "Name": "GM-Sicht: Deckkraft der Wolken",
         "Hint": "Wie deutlich alle GMs Gebietswolken und Wolkennebel bei aktiver GM-Sicht sehen (Augen-Knopf in der Kartenmarker-Leiste). Gilt für die ganze Welt. Spieler sehen die Wolken immer voll deckend."
+      },
+      "cloudDrift": {
+        "Name": "Ziehende Wolken (Tempo)",
+        "Hint": "Wie schnell das Muster der Wolkendecke mit dem Wind zieht, in Feldern pro Sekunde. Aufgedeckte Bereiche bleiben, wo sie sind; Gipfel stehen still. 0 = aus."
+      },
+      "timeOfDay": {
+        "Name": "Licht folgt der Spielzeit",
+        "Hint": "Wolken und Gipfel werden je nach Foundry-Spielzeit morgens warm, abends orange und nachts blau beleuchtet, ihre Schatten wandern mit der Sonne. Achtung: Spielzeit 0 ist Mitternacht."
       }
     },
     "Unnamed": "(ohne Namen)",
@@ -267,6 +277,15 @@
       "TokenRadius": "Aufdeckungs-Reichweite (Felder)",
       "TokenDefault": "Szenenwert",
       "TokenHint": "Leer: Spieler-Tokens nutzen die Sichtweite der Szene. Ein Wert über 0: Dieser Token deckt mit dieser Reichweite den Wolkennebel auf, egal wem er gehört (z. B. ein Gruppen-Token). 0: deckt nie auf."
+    },
+    "Template": {
+      "Title": "Vorlagen",
+      "Empty": "Noch keine Vorlagen. Speichere einen Marker im Bearbeiten-Dialog mit „Als Vorlage“.",
+      "Hint": "Vorlage anklicken, dann auf die Karte klicken. Gebiete, Routen und Bogen-Beschriftungen zeichnest du wie gewohnt.",
+      "PickFirst": "Wähle zuerst im Vorlagen-Fenster eine Vorlage.",
+      "Save": "Als Vorlage speichern",
+      "Name": "Name der Vorlage",
+      "Saved": "Vorlage „{name}“ gespeichert."
     }
   }
 }
