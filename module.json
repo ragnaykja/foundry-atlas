@@ -2,7 +2,7 @@
   "id": "wayfinders-atlas",
   "title": "Wayfinder's Atlas",
   "description": "Macht Regionskarten zu einer Welt zum Entdecken: Orte, Gebiete, Routen und Beschriftungen im Kartenstil, Entdeckungsstatus mit Banner und Chat-Karten, eine Wolkendecke über allem Unerforschten – frei oder Hexfeld für Hexfeld aufzudecken oder automatisch beim Reisen der Gruppe –, Gipfel über den Wolken, Tageslicht nach Spielzeit und Marker-Vorlagen.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "compatibility": {
     "minimum": "12",
     "verified": "14"
@@ -15,7 +15,7 @@
   ],
   "url": "https://github.com/ragnaykja/foundry-wayfinders-atlas",
   "manifest": "https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/latest/download/module.json",
-  "download": "https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/download/v0.7.0/module.zip",
+  "download": "https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/download/v0.7.1/module.zip",
   "esmodules": [
     "scripts/main.js"
   ],
