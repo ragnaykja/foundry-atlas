@@ -1,7 +1,7 @@
 {
   "id": "atlas-markers",
   "title": "Wayfinder's Atlas",
-  "description": "Markiere Orte, Gebiete, Routen und Beschriftungen auf Regionskarten – mit Entdeckungsstatus, Wolkennebel zum Aufdecken, Gipfeln über den Wolken und Erkunden durch Token-Bewegung.",
+  "description": "Macht Regionskarten zu einer Welt zum Entdecken: Orte, Gebiete, Routen und Beschriftungen im Kartenstil, Entdeckungsstatus mit Banner und Chat-Karten, eine Wolkendecke über allem Unerforschten – frei oder Hexfeld für Hexfeld aufzudecken oder automatisch beim Reisen der Gruppe –, Gipfel über den Wolken, Tageslicht nach Spielzeit und Marker-Vorlagen.",
   "version": "0.6.27",
   "compatibility": {
     "minimum": "12",
