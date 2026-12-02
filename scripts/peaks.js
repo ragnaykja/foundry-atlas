@@ -12,8 +12,11 @@ import { makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
 /** Shadow on the clouds: offset and blur in grid squares (light from the upper left). */
 const SHADOW = { alpha: 0.3, x: 0.3, y: 0.4, blur: 0.3 };
 const MASK_MAX_SIZE = 1536;
-/** Soft foot edge: width as a share of the peak's size, kept between min and max grid squares. */
-const FOOT_SOFT = { share: 0.06, min: 0.08, max: 0.35 };
+/**
+ * Soft foot edge: a share of the peak's size, at least `min` grid squares (so small peaks get a
+ * visible soft edge too) and at most `max`, but never more than `cap` of the peak itself.
+ */
+const FOOT_SOFT = { share: 0.06, min: 0.2, max: 0.35, cap: 0.3 };
 /** Softness of the summit and flank edge, in grid squares. */
 const EDGE_SOFT = 0.05;
 
@@ -192,7 +195,8 @@ export class CloudPeaks {
 
     // Foot edges: just a soft edge instead of a hard cut, sized by the peak
     const feet = footSegments(peak);
-    const soft = Math.max(grid * FOOT_SOFT.min, Math.min(grid * FOOT_SOFT.max, Math.min(width, height) * FOOT_SOFT.share));
+    const size = Math.min(width, height);
+    const soft = Math.min(size * FOOT_SOFT.cap, grid * FOOT_SOFT.max, Math.max(grid * FOOT_SOFT.min, size * FOOT_SOFT.share));
     this.#softenFoot(stage, feet, soft, k);
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
