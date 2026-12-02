@@ -69,28 +69,45 @@ export class AtlasMarkerLayer extends BaseLayer {
 
   #tooltip = null;
 
-  /** "active|tool" the click handling was last set up for. */
-  #interactionKey = null;
-
   /**
    * Re-apply click handling whenever the tool or the active layer changes.
    * Checked every frame because Foundry doesn't reliably re-render the scene controls
    * (and fire its hooks) on every tool switch.
    */
-  #watchTool = () => {
-    const key = `${this.active}|${this.currentTool}`;
-    if ( key === this.#interactionKey ) return;
-    if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
-    if ( !this.active || (this.currentTool !== "select") ) this.deselect();
-    if ( !this.active || (this.currentTool !== "peak") ) this.deselectPeak();
-    this.applyInteractivity();
-    this.updateVisibility();
-    this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
-    this.peaks?.drawOutlines(this.active && game.user.isGM && (this.currentTool === "peak"));
-    // The creation tools show their templates next to the canvas
-    if ( this.active && game.user.isGM && TEMPLATE_TOOLS.includes(this.currentTool) ) TemplatePanel.show(this.currentTool);
-    else TemplatePanel.hide();
-  };
+  #watchTool = () => this.syncTool();
+
+  /**
+   * Set everything up for the active tool: cancel drawing, selection, click handling, brush,
+   * peak outlines, template panel. Runs when the tool or the active layer changes (checked every
+   * frame, and when the scene controls render). Each step is guarded on its own: one failing
+   * step must not leave the others undone (e.g. the brush outline still showing).
+   * @param {boolean} [force]  Run even if nothing seems to have changed
+   */
+  syncTool(force = false) {
+    const tool = this.currentTool;
+    const key = `${this.active}|${tool}`;
+    if ( !force && (key === this.#toolKey) ) return;
+    this.#toolKey = key;
+    const gm = game.user.isGM && this.active;
+    const step = (name, fn) => {
+      try { fn(); }
+      catch(err) { console.error(`${MODULE_ID} | Tool change: ${name} failed`, err); }
+    };
+    step("drawing", () => { if ( !(tool in POLY_TOOLS) ) this.cancelDrawing(); });
+    step("selection", () => { if ( !this.active || (tool !== "select") ) this.deselect(); });
+    step("peak selection", () => { if ( !this.active || (tool !== "peak") ) this.deselectPeak(); });
+    step("brush", () => this.fog?.setBrushActive(gm && (tool in BRUSH_TOOLS), BRUSH_TOOLS[tool]));
+    step("peak outlines", () => this.peaks?.drawOutlines(gm && (tool === "peak")));
+    step("templates", () => {
+      if ( gm && TEMPLATE_TOOLS.includes(tool) ) TemplatePanel.show(tool);
+      else TemplatePanel.hide();
+    });
+    step("click handling", () => this.applyInteractivity());
+    step("visibility", () => this.updateVisibility());
+  }
+
+  /** "active|tool" the tool setup last ran for. */
+  #toolKey = null;
 
   /** Marker whose points are being edited (routes, areas, curved labels). */
   #selectedId = null;
@@ -219,7 +236,8 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   get currentTool() {
-    return ui.controls?.tool?.name ?? ui.controls?.activeTool;
+    const tool = ui.controls?.tool;
+    return (typeof tool === "string" ? tool : tool?.name) ?? ui.controls?.activeTool ?? game.activeTool;
   }
 
   markerById(id) {
@@ -245,7 +263,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     this.preview = this.addChild(new PIXI.Graphics());
     this.#selectedId = null;
     this.interactiveChildren = true;
-    this.#interactionKey = null;
+    this.#toolKey = null;
     this.#cloudLevels = null;
     canvas.app.ticker.add(this.#watchTool);
     canvas.app.ticker.add(this.#cloudTick);
@@ -379,17 +397,13 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   _activate() {
-    this.applyInteractivity();
-    this.updateVisibility();
+    this.syncTool(true);
   }
 
   _deactivate() {
     // Keep children interactive so pins can be hovered and clicked from any layer.
     this.interactiveChildren = true;
-    this.cancelDrawing();
-    this.deselect();
-    this.applyInteractivity();
-    this.updateVisibility();
+    this.syncTool(true);
   }
 
   /** Rebuild all marker display objects from the scene flags. */
@@ -970,7 +984,6 @@ export class AtlasMarkerLayer extends BaseLayer {
   applyInteractivity() {
     if ( !this.pins ) return;
     const tool = this.currentTool;
-    this.#interactionKey = `${this.active}|${tool}`;
     const creating = this.active && CREATE_TOOLS.includes(tool);
     const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS));
     for ( const pin of this.pins.children ) {

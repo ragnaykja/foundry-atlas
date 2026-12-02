@@ -168,14 +168,7 @@ Hooks.on("getSceneControlButtons", controls => {
 });
 
 // On tool change: abort an unfinished polyline and update which markers catch clicks
-Hooks.on("renderSceneControls", () => {
-  const layer = canvas?.[LAYER_NAME];
-  if ( !layer ) return;
-  const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( !["area", "peak", "curve", "route"].includes(tool) ) layer.cancelDrawing();
-  layer.applyInteractivity();
-  layer.updateVisibility();
-});
+Hooks.on("renderSceneControls", () => canvas?.[LAYER_NAME]?.syncTool(true));
 
 // Time of day follows Foundry's world clock
 Hooks.on("updateWorldTime", () => canvas?.[LAYER_NAME]?.markLightDirty());

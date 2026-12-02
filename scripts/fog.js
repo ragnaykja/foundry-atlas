@@ -796,10 +796,10 @@ export class CloudFog {
       this.brushMode = mode;
       FogBrushPanel.refresh();
     }
+    // Turning off always clears the outline, even if the brush already counted as off
+    if ( !active ) this.cursor?.clear();
     if ( active === this.brushActive ) return;
     this.brushActive = active;
-    if ( active ) FogBrushPanel.show();
-    else FogBrushPanel.hide();
     if ( active ) {
       window.addEventListener("pointermove", this.#onCursorMove);
       window.addEventListener("keydown", this.#onKey, { capture: true });
@@ -812,8 +812,13 @@ export class CloudFog {
     else {
       window.removeEventListener("pointermove", this.#onCursorMove);
       window.removeEventListener("keydown", this.#onKey, { capture: true });
-      this.cursor?.clear();
     }
+    // The panel last: if opening or closing it fails, cursor and keys are already right
+    try {
+      if ( active ) FogBrushPanel.show();
+      else FogBrushPanel.hide();
+    }
+    catch(err) { console.error(`${MODULE_ID} | Brush panel`, err); }
   }
 
   redrawCursor() {
