@@ -20,6 +20,8 @@ const PUFF_RADIUS = 0.55;
 /** Most puffs a scene gets; only very large scenes get larger puffs. */
 const MAX_PUFFS = 12000;
 const PUFF_TIME = 1500;
+/** Exploring tokens walk about this fast (grid squares per second, Foundry's default animation). */
+const WALK_SPEED = 6;
 const BASE_FADE = 1200;
 const WIND = { x: 0.6, y: -0.15 };
 
@@ -134,6 +136,22 @@ function segmentDistance(px, py, x0, y0, x1, y1) {
   return { d: Math.hypot(px - nx, py - ny), nx, ny };
 }
 
+/** Distance along a polyline to the point nearest to (x, y). */
+function pathPosition(pts, x, y) {
+  let best = Infinity, pos = 0, acc = 0;
+  for ( let i = 2; i < pts.length; i += 2 ) {
+    const x0 = pts[i - 2], y0 = pts[i - 1], x1 = pts[i], y1 = pts[i + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const { d, nx, ny } = segmentDistance(x, y, x0, y0, x1, y1);
+    if ( d < best ) {
+      best = d;
+      pos = acc + Math.hypot(nx - x0, ny - y0);
+    }
+    acc += len;
+  }
+  return pos;
+}
+
 export class CloudFog {
 
   /**
@@ -209,8 +227,11 @@ export class CloudFog {
     if ( appended ) {
       for ( const stroke of strokes.slice(this.shown.length) ) {
         const stamps = this.#addStamps(stroke);
-        if ( animate ) this.#fadeStamps(stamps);
-        this.#applyStroke(stroke);
+        // A token's way opens step by step as it walks, not all at once
+        const walk = animate && stroke.explore && (stroke.pts?.length >= 4);
+        if ( walk ) this.#fadeStampsAlong(stamps, stroke);
+        else if ( animate ) this.#fadeStamps(stamps);
+        this.#applyStroke(stroke, 0, { walk });
         this.shown.push(stroke.id);
       }
     }
@@ -391,7 +412,7 @@ export class CloudFog {
   }
 
   /** Mark the puffs a stroke touches as covered or cleared (from point index `from` on). */
-  #applyStroke(stroke, from = 0) {
+  #applyStroke(stroke, from = 0, { walk = false } = {}) {
     if ( stroke.cells ) return this.#applyCells(stroke, from);
     const cover = stroke.mode === "cover";
     const r = stroke.r;
@@ -406,6 +427,8 @@ export class CloudFog {
             // Also puffs that reach well into the brush, so the gap is as large as the brush
             if ( d > r + (this.R * 0.25) ) continue;
             p.target = cover;
+            // Following a walking token: clear shortly before it gets there
+            if ( walk ) p.delayMs = this.#walkDelay(pathPosition(pts, p.x, p.y), r);
             // Cleared puffs drift away from the brush, with the wind
             const len = d || 1;
             p.dx = (d ? (p.x - nx) / len : (Math.random() - 0.5)) + WIND.x;
@@ -448,7 +471,10 @@ export class CloudFog {
   #sync({ animate = true, spread = 300 } = {}) {
     const now = performance.now();
     for ( const p of this.puffs ) {
+      const walkDelay = p.delayMs;
+      delete p.delayMs;
       if ( p.target === p.on ) continue;
+      if ( walkDelay !== undefined ) p.delayMs = walkDelay;
       p.on = p.target;
       if ( !animate ) {
         Object.assign(p, p.on ? { ox: 0, oy: 0, a: 1, g: 1 } : { ox: 0, oy: 0, a: 0, g: 1 });
@@ -465,11 +491,12 @@ export class CloudFog {
       const dist = this.R * (1.6 + (p.rnd * 2));
       p.anim = {
         start: now,
-        delay: p.rnd * spread,
+        delay: p.delayMs ?? (p.rnd * spread),
         duration: PUFF_TIME * (0.8 + (p.rnd * 0.4)),
         from: { ox: p.ox, oy: p.oy, a: p.a, g: p.g },
         to: p.on ? { ox: 0, oy: 0, a: 1, g: 1 } : { ox: p.dx * dist, oy: p.dy * dist, a: 0, g: 1.6 }
       };
+      delete p.delayMs;
       for ( const s of p.sprites ) s.animating = true;
       this.moving.add(p);
     }
@@ -596,6 +623,26 @@ export class CloudFog {
   }
 
   /** Base stamps of strokes from another client fade in. */
+  /** Milliseconds until a walking token is `radius` away from a point `pos` along its way. */
+  #walkDelay(pos, radius) {
+    const pxPerMs = (this.grid * WALK_SPEED) / 1000;
+    return Math.max(0, pos - (radius * 0.8)) / pxPerMs;
+  }
+
+  /** Base and shadow stamps of a token's way fade in one after another, as the token walks. */
+  #fadeStampsAlong(stamps, stroke) {
+    const delays = stamps.map(s => this.#walkDelay(pathPosition(stroke.pts, s.x, s.y), stroke.r));
+    const total = Math.max(...delays, 0) + BASE_FADE;
+    for ( const s of stamps ) s.alpha = 0;
+    this.#animate(total, p => {
+      const elapsed = p * total;
+      stamps.forEach((s, i) => {
+        if ( !s.destroyed ) s.alpha = ease(Math.max(0, Math.min(1, (elapsed - delays[i]) / BASE_FADE)));
+      });
+      this.#renderMask();
+    });
+  }
+
   #fadeStamps(stamps) {
     for ( const s of stamps ) s.alpha = 0;
     this.#animate(BASE_FADE, p => {
