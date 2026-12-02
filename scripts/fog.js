@@ -1,4 +1,4 @@
-import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME, getExploreRadius, setExploreRadius } from "./common.js";
+import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME, getExploreRadius, setExploreRadius, pointInPolygon } from "./common.js";
 import { getBrushTexture, cloudLayout, puffLook, getCloudNoise, cloudNoiseScale, CLOUD_CAST } from "./draw.js";
 
 /*
@@ -49,7 +49,7 @@ export function setBrushRadius(r) {
 let brushShape = "free";
 
 /** Whether the scene's grid has cells the brush can snap to (v12+ grid API, not gridless). */
-export function gridCellsSupported() {
+function gridCellsSupported() {
   const g = canvas.grid;
   return !!g && !g.isGridless && (typeof g.getOffset === "function") && (typeof g.getVertices === "function");
 }
@@ -82,15 +82,6 @@ function cellInfo(pts) {
   let outer = 0;
   for ( let i = 0; i < n; i++ ) outer = Math.max(outer, Math.hypot(pts[i * 2] - x, pts[(i * 2) + 1] - y));
   return { x, y, outer, inner: outer * Math.cos(Math.PI / n) };
-}
-
-function insidePolygon(x, y, pts) {
-  let inside = false;
-  for ( let i = 0, j = (pts.length / 2) - 1; i < pts.length / 2; j = i++ ) {
-    const xi = pts[i * 2], yi = pts[(i * 2) + 1], xj = pts[j * 2], yj = pts[(j * 2) + 1];
-    if ( ((yi > y) !== (yj > y)) && (x < ((((xj - xi) * (y - yi)) / (yj - yi)) + xi)) ) inside = !inside;
-  }
-  return inside;
 }
 
 /* -------------------------------------------- */
@@ -458,7 +449,7 @@ export class CloudFog {
       for ( let cx = cx0; cx <= cx1; cx++ ) {
         for ( let cy = cy0; cy <= cy1; cy++ ) {
           for ( const p of this.buckets.get(`${cx},${cy}`) ?? [] ) {
-            if ( !insidePolygon(p.x, p.y, pts) ) continue;
+            if ( !pointInPolygon(p.x, p.y, pts) ) continue;
             p.target = cover;
             const d = Math.hypot(p.x - info.x, p.y - info.y) || 1;
             p.dx = ((p.x - info.x) / d) + WIND.x;
@@ -852,12 +843,12 @@ export class CloudFog {
 }
 
 /** Cover the whole scene with clouds (clouds roll in for everyone). */
-export function coverAll() {
+function coverAll() {
   return saveFog({ enabled: true, initial: "full", strokes: [] });
 }
 
 /** Let all clouds drift away and remove the fog. */
-export function clearAll() {
+function clearAll() {
   if ( !getFog().enabled ) return;
   return saveFog({ enabled: false, initial: "full", strokes: [] });
 }
@@ -907,7 +898,7 @@ export async function showFogDialog() {
  * Small window shown while a fog brush is active: brush size, undo and the whole-scene actions.
  * The GM cloud opacity lives only in the module settings.
  */
-export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
+class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-brush`,
     classes: ["atlas-brush-panel"],

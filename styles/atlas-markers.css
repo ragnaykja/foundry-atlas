@@ -32,16 +32,7 @@
 .atlas-markers-config .form-group.stacked textarea { width: 100%; min-height: 90px; resize: vertical; }
 .atlas-markers-config .atlas-inline { flex: 0 0 auto; margin-left: 8px; }
 .atlas-markers-config input[type="color"] { flex: 0 0 48px; height: 26px; padding: 0 2px; }
-.atlas-markers-config .atlas-icon-preview {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  padding: 4px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-}
 .atlas-markers-config .atlas-browse { flex: 0 0 32px; }
-.atlas-markers-config .atlas-journal-drop { border-style: dashed; }
 
 /* Info popup */
 .atlas-markers-info .atlas-info-type {
@@ -67,7 +58,6 @@
 .atlas-markers-list .atlas-list-row:hover { background: rgba(127, 127, 127, 0.15); }
 .atlas-markers-list .atlas-list-name { flex: 1; display: flex; align-items: center; gap: 8px; }
 .atlas-markers-list .atlas-list-name i:first-child { width: 16px; text-align: center; }
-.atlas-markers-list .atlas-hidden { opacity: 0.6; font-size: 11px; }
 .atlas-markers-list .atlas-list-empty { opacity: 0.7; text-align: center; }
 
 /* Discovery: rumor fields in the config dialog */

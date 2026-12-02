@@ -1,4 +1,4 @@
-import { compat, colorToInt, BADGES } from "./common.js";
+import { compat, colorToInt, BADGES, pointInPolygon } from "./common.js";
 
 /* -------------------------------------------- */
 /*  Lines                                       */
@@ -51,7 +51,7 @@ export function circlePoints(cx, cy, r, segments = 72) {
 }
 
 /** Smooth an open polyline through its control points (Catmull-Rom). */
-export function smoothPath(pts, samples = 12) {
+function smoothPath(pts, samples = 12) {
   const n = pts.length / 2;
   if ( n < 3 ) return [...pts];
   const P = i => {
@@ -121,7 +121,7 @@ export class PolylineHitArea {
 /*  Text                                        */
 /* -------------------------------------------- */
 
-export function makeTextStyle(size, color, { italic = false, font = "", stroke = true, letterSpacing = 0 } = {}) {
+function makeTextStyle(size, color, { italic = false, font = "", stroke = true, letterSpacing = 0 } = {}) {
   const style = CONFIG.canvasTextStyle.clone();
   style.fontSize = size;
   style.fill = colorToInt(color);
@@ -224,7 +224,7 @@ export function makeCurvedText(text, controlPoints, m, { italic = false } = {}) 
 const glyphCache = new Map();
 
 /** Resolve a Font Awesome class string to its character and font, using the loaded stylesheet. */
-export function resolveGlyph(cls) {
+function resolveGlyph(cls) {
   if ( glyphCache.has(cls) ) return glyphCache.get(cls);
   const el = document.createElement("i");
   el.className = cls;
@@ -413,11 +413,10 @@ const PUFF_VARIANTS = 6;
 let puffTextures = null;
 
 /**
- * Cloud puff textures, generated once: lumpy blobs made of overlapping soft balls, with bright
- * tops and greyer edges and undersides, so a cover looks like clouds rather than cotton.
+ * Cloud flake textures, generated once (a few shape variants).
  * @param {number} [variant]  Which of the shapes (wraps around)
  */
-export function getPuffTexture(variant = 0) {
+function getPuffTexture(variant = 0) {
   if ( !puffTextures || puffTextures[0].baseTexture?.destroyed ) {
     puffTextures = Array.from({ length: PUFF_VARIANTS }, (_, i) => makePuffTexture(i));
   }
@@ -458,14 +457,10 @@ const toInt = rgb => (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
 const mixRGB = (a, b, f) => a.map((v, i) => Math.round(v + ((b[i] - v) * f)));
 
 /** Opaque base color below the cloud puffs. */
-export function cloudBaseColor() {
+function cloudBaseColor() {
   return toInt(palette.base);
 }
 
-/** Brightest cloud color (lit cloud tops, haze). */
-export function cloudLightColor() {
-  return toInt(palette.light);
-}
 
 /**
  * Tune the cloud colors to a map's overall color, so clouds sit in the picture instead of
@@ -633,7 +628,7 @@ export function cloudNoiseScale(grid = 100) {
 }
 
 /** Brightness of the cloud noise at a scene point (0 = shaded valley, 1 = lit top). */
-export function cloudNoiseAt(x, y, grid = 100) {
+function cloudNoiseAt(x, y, grid = 100) {
   const { field } = getCloudNoise();
   const tile = grid * NOISE_TILE;
   const px = Math.floor((((x / tile) % 1) + 1) % 1 * NOISE_SIZE);
@@ -645,7 +640,7 @@ export function cloudNoiseAt(x, y, grid = 100) {
  * A polygon filled with the cloud noise, aligned to the scene (so neighbouring covers match).
  * @param {PIXI.Graphics} g
  */
-export function fillWithCloudNoise(g, points, grid = 100) {
+function fillWithCloudNoise(g, points, grid = 100) {
   const scale = cloudNoiseScale(grid);
   const matrix = new PIXI.Matrix().scale(scale, scale);
   if ( typeof g.beginTextureFill === "function" ) g.beginTextureFill({ texture: getCloudNoise().texture, matrix });
@@ -686,7 +681,7 @@ export function getBrushTexture() {
 }
 
 /** Small deterministic random generator, so every client and every redraw gets the same clouds. */
-export function seededRandom(seedText) {
+function seededRandom(seedText) {
   let h = 1779033703 ^ String(seedText).length;
   for ( const ch of String(seedText) ) {
     h = Math.imul(h ^ ch.charCodeAt(0), 3432918353);
@@ -727,14 +722,6 @@ export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, rad
     spacing *= 1.15;
     radius *= 1.15;
   }
-  const contains = (x, y) => {
-    let inside = false;
-    for ( let i = 0, j = (points.length / 2) - 1; i < points.length / 2; j = i++ ) {
-      const xi = points[i * 2], yi = points[(i * 2) + 1], xj = points[j * 2], yj = points[(j * 2) + 1];
-      if ( ((yi > y) !== (yj > y)) && (x < (((xj - xi) * (y - yi)) / (yj - yi)) + xi) ) inside = !inside;
-    }
-    return inside;
-  };
   const puff = (x, y, scale = 1) => ({
     x, y,
     size: radius * 2 * scale * (0.9 + (rnd() * 0.5)),
@@ -749,7 +736,7 @@ export function cloudLayout(points, { grid = 100, seed = "", maxPuffs = 320, rad
   for ( let y = minY; y <= maxY + (spacing / 2); y += spacing * 0.87, row++ ) {
     for ( let x = minX + ((row % 2) * spacing / 2); x <= maxX + (spacing / 2); x += spacing ) {
       const px = x + ((rnd() - 0.5) * spacing * 0.5), py = y + ((rnd() - 0.5) * spacing * 0.5);
-      if ( contains(px, py) ) puffs.push(puff(px, py));
+      if ( pointInPolygon(px, py, points) ) puffs.push(puff(px, py));
     }
   }
   // Edge ring: smaller puffs centered on the border
@@ -843,7 +830,7 @@ export function setPuffLevel(s, level) {
 }
 
 /** Put a whole cloud cover into the look of a level. */
-export function setCloudLevel(cover, level) {
+function setCloudLevel(cover, level) {
   cover.level = level;
   cover.base.alpha = level;
   if ( cover.shadow ) cover.shadow.alpha = CLOUD_CAST.alpha * level;

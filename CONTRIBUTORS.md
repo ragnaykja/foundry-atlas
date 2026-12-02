@@ -1,3 +1,3 @@
 # Contributors
 
-- [Ragnaykja](https://github.com/ragnaykja)
+- [Ragna](https://github.com/ragnaykja)

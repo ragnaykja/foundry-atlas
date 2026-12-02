@@ -1,15 +1,15 @@
 {
   "id": "atlas-markers",
   "title": "Atlas Markers",
-  "description": "Orte (Pins), Gebiete (Polygone) und Beschriftungen auf Karten markieren – für alle Spieler sichtbar, mit Info-Popup und Journal-Verknüpfung.",
+  "description": "Markiere Orte, Gebiete, Routen und Beschriftungen auf Regionskarten – mit Entdeckungsstatus, Wolkennebel zum Aufdecken, Gipfeln über den Wolken und Erkunden durch Token-Bewegung.",
   "version": "0.6.15",
   "compatibility": {
     "minimum": "12",
-    "verified": "13"
+    "verified": "14"
   },
   "authors": [
     {
-      "name": "Ragnaykja",
+      "name": "Ragna",
       "url": "https://github.com/ragnaykja"
     }
   ],

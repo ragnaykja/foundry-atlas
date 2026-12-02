@@ -1,62 +1,144 @@
-# Atlas Markers (Foundry VTT)
+# Atlas Markers
 
-Markiert Orte, Gebiete und Beschriftungen auf Karten. Alle Spieler sehen sie sofort.
+Ein Foundry-VTT-Modul für Regions- und Weltkarten. Die Spielleitung markiert Orte, Gebiete, Routen und Beschriftungen, entscheidet, was die Gruppe schon weiß, und legt eine Wolkendecke über alles, was noch unentdeckt ist. Beim Erkunden ziehen die Wolken ab, markante Gipfel ragen schon vorher aus ihnen heraus.
 
-## Funktionen
+## Überblick
 
-**Werkzeuge der Spielleitung** (Szenensteuerung → *Kartenmarker*):
+- **Marker:** Orte, Gebiete, Routen und Beschriftungen mit eigenem Kartenstil, für alle Spieler sichtbar.
+- **Infos auf Klick:** Hover-Karte und Info-Fenster mit Text, Bild, Journal, verknüpfter Szene, Personen und Aufträgen.
+- **Entdeckung:** Jeder Marker ist unbekannt, ein Gerücht, bekannt oder besucht. Aufdecken mit Banner und Animation.
+- **Wolkennebel:** ein Kriegsnebel aus Wolken, frei oder Hexfeld für Hexfeld aufzudecken, auf Wunsch automatisch durch die Bewegung der Gruppe.
+- **Gipfel über den Wolken:** Berge aus dem Kartenbild ragen aus der Wolkendecke.
+- **Spieler-Notizen:** Spieler setzen eigene Pins, privat oder für die Gruppe.
 
-| Werkzeug | Bedienung |
-|---|---|
-| Auswählen / Verschieben | Marker anklicken → bearbeiten · ziehen → verschieben |
-| Ort (Pin) | Auf die Karte klicken → Name, Symbol, Form, Abzeichen, Beschreibung, Verknüpfungen |
-| Gebiet (Polygon) | Punkte klicken · Doppelklick / Enter / Klick auf den ersten Punkt schließt |
-| Route | Punkte klicken · Doppelklick / Enter beendet · zeigt Entfernung und Reisezeit |
-| Beschriftung | Klick → gerader Text mit Schriftart, Banner, Drehung |
-| Bogen-Beschriftung | Linie klicken → Text folgt der Linie (Flüsse, Gebirgsketten) |
-| Legende & Markerliste | Kategorien ein-/ausblenden, suchen, Klick schwenkt hin |
+## Werkzeuge
 
-Beim Zeichnen gilt: Rechtsklick / Backspace entfernt den letzten Punkt, Esc bricht ab.
+Alle Werkzeuge liegen in der Szenensteuerung unter **Kartenmarker**.
 
-**Punkte nachträglich bearbeiten** (Routen, Gebiete, Bogen-Beschriftungen) im Auswahl-Werkzeug: Ein Klick wählt die Form aus und zeigt Griffpunkte. Punkte ziehen verschiebt sie, ein „+“ auf einer Kante ziehen fügt einen Punkt ein, Rechtsklick auf einen Punkt löscht ihn. Ein erneuter Klick auf die Form öffnet die Einstellungen, ein Klick auf die leere Karte hebt die Auswahl auf. Mit den Zeichen-Werkzeugen kannst du direkt auf Gebiete klicken, um dort etwas zu setzen.
+| Werkzeug | Wer | Bedienung |
+|---|---|---|
+| Auswählen / Verschieben | alle | Marker anklicken öffnet Infos bzw. (GM) die Einstellungen, Ziehen verschiebt |
+| Ort (Pin) | GM | Auf die Karte klicken |
+| Gebiet | GM | Punkte setzen, Doppelklick, Enter oder Klick auf den ersten Punkt schließt |
+| Route | GM | Punkte setzen, Doppelklick oder Enter beendet |
+| Beschriftung | GM | Auf die Karte klicken |
+| Bogen-Beschriftung | GM | Eine Linie zeichnen, der Text folgt ihr |
+| Gipfel über den Wolken | GM | Umriss eines Bergs zeichnen |
+| Wolken wegwischen | GM | Pinsel: legt Karte frei |
+| Wolken malen | GM | Pinsel: deckt wieder zu |
+| Wolkennebel | GM | Ganze Szene bedecken oder freigeben, Sichtweite fürs Erkunden |
+| GM-Sicht | GM | Wolken durchscheinend oder echte Spielersicht |
+| Eigene Notiz | alle | Auf die Karte klicken |
+| Legende & Markerliste | alle | Kategorien ein-/ausblenden, suchen, Klick schwenkt zum Marker |
 
-### Kartografen-Optik
-- **Symbolsatz:** 44 einheitliche Symbole (Burg, Stadt, Taverne, Hafen, Höhle, Drache …) oder ein eigenes Bild.
-- **Formen:** Kreis, Stecknadel, Wappenschild, Raute, Quadrat oder nur Symbol.
+Beim Zeichnen entfernt Rechtsklick oder Backspace den letzten Punkt, Esc bricht ab.
+
+## Marker
+
+### Aussehen
+
+- **Symbole:** 44 einheitliche Kartensymbole (Burg, Stadt, Taverne, Hafen, Höhle, Drache …) oder ein eigenes Bild.
+- **Formen:** Kreis, Stecknadel, Wappenschild, Raute, Quadrat oder nur das Symbol.
 - **Abzeichen:** Auftrag (!), Gefahr, Handel, Info, Besonders. Bei offenen Aufträgen erscheint das „!“ automatisch.
-- **Gebietsstile:** Territorium mit weichem Rand, schraffiert, gestrichelte Grenze oder Fläche.
-- **Beschriftungen:** jede Foundry-Schriftart, Zeichenabstand, Banner-Stil, Text entlang einer Kurve.
-- **Detailstufen:** Stufe 1 (Reiche) ist immer sichtbar, Stufe 2–4 erscheinen erst beim Hineinzoomen. In der Kartenmarker-Ebene sieht die Spielleitung immer alles.
-- **Legende:** Kategorien (z. B. „Königreich Arden“, „Tavernen“) erscheinen in der Legende. Jeder Spieler kann sie für sich ein- und ausblenden.
+- **Gebiete:** Territorium mit weichem Rand, schraffiert, gestrichelte Grenze oder Fläche.
+- **Routen:** durchgezogen, gestrichelt oder gepunktet, mit Entfernung aus dem Szenenraster und Reisezeit.
+- **Beschriftungen:** jede Foundry-Schriftart, Zeichenabstand, Drehung, Banner-Stil, auf Wunsch entlang einer Kurve.
+- **Detailstufen:** Stufe 1 ist immer sichtbar, Stufe 2–4 erscheinen erst beim Hineinzoomen. Die Spielleitung sieht in der Kartenmarker-Ebene immer alles.
+- **Kategorien:** erscheinen in der Legende. Jeder Spieler kann sie für sich ein- und ausblenden.
 
-### Marker als Knotenpunkt
-- **Hover-Karte** mit Bild, Kurztext, offenen Aufträgen, Personen und verknüpfter Szene.
-- **Szene verknüpfen:** Im Info-Fenster „Szene ansehen“ oder (GM) „Für alle aktivieren“, z. B. von der Regionskarte direkt in die Stadtkarte.
+### Punkte bearbeiten
+
+Gebiete, Routen und Bogen-Beschriftungen lassen sich nachträglich umformen. Im Auswahl-Werkzeug zeigt ein Klick auf die Form ihre Punkte:
+
+- Punkt ziehen verschiebt ihn.
+- „+“ auf einer Kante ziehen fügt einen Punkt ein.
+- Rechtsklick auf einen Punkt löscht ihn.
+- Ein weiterer Klick auf die Form öffnet ihre Einstellungen, ein Klick auf die leere Karte hebt die Auswahl auf.
+
+### Infos und Verknüpfungen
+
+- **Hover-Karte:** Bild, Kurztext, offene Aufträge, Personen vor Ort und verknüpfte Szene.
+- **Journal:** Journaleintrag oder -seite in den Marker ziehen, das Info-Fenster öffnet ihn.
+- **Szene:** z. B. die Stadtkarte verknüpfen. Im Info-Fenster gibt es dann „Szene ansehen“ und (GM) „Für alle aktivieren“.
 - **Personen vor Ort:** Akteure in den Marker ziehen. Spieler sehen nur Akteure, auf die sie Zugriff haben.
-- **Aufträge:** offen / erledigt / gescheitert, optional geheim.
-- **Routen** mit Entfernung aus dem Szenenraster und Reisezeit (Strecke pro Tag in den Einstellungen).
-- **Spieler-Notizen:** Spieler setzen eigene Pins, privat oder für die Gruppe, und können sie verschieben. Gespeichert wird über eine Spielleitung, die online ist.
+- **Aufträge:** offen, erledigt oder gescheitert, auf Wunsch geheim.
 
-### Entdeckung
-Jeder Marker hat einen Wissensstand:
+### Spieler-Notizen
+
+Spieler setzen mit „Eigene Notiz“ eigene Pins, privat oder für die Gruppe sichtbar, und können sie verschieben und bearbeiten. Gespeichert wird über eine Spielleitung, die gerade online ist.
+
+## Entdeckung
 
 | Stand | Spieler sehen |
 |---|---|
 | Unbekannt | nichts |
-| Gerücht | nur Gerücht-Titel und -Text, gestrichelt und kursiv. Pins optional als Kreis um eine ungefähre Lage |
-| Bekannt | den normalen Marker |
-| Besucht | den Marker mit grünem Häkchen |
+| Gerücht | nur Gerücht-Titel und -Text, gestrichelt und kursiv. Orte auf Wunsch nur als Kreis um die ungefähre Lage |
+| Bekannt | den Marker |
+| Besucht | den Marker mit Häkchen |
 
-- **Wolken über Gebieten:** Mit der Option „Wolken, solange unbekannt“ (Tab *Entdeckung*) sehen Spieler ein unbekanntes Gebiet unter einer Wolkendecke. Bei „Gerücht“ lichten sich die Wolken, beim Aufdecken ziehen sie für alle sichtbar ab.
-- **Wolkennebel:** Ein Kriegsnebel aus Wolken über der ganzen Karte. Mit dem Pinsel „Wolken wegwischen“ legst du Teile frei (die Wolken wehen davon), mit „Wolken malen“ deckst du wieder zu. Solange ein Pinsel aktiv ist, zeigt ein kleines Fenster Pinselgröße, Rückgängig sowie Alles bedecken/freigeben; `[` / `]` ändern die Größe, `Strg+Z` nimmt den letzten Strich zurück. Der Knopf „Wolkennebel“ bedeckt alles oder lässt alle Wolken abziehen. Die Wolken liegen über Tokens, Markern und Notizen; Marker unter Wolken reagieren für Spieler nicht und fehlen in ihrer Markerliste, bis die Stelle freigelegt ist.
-- **Hexfeld-Pinsel:** Im Pinsel-Fenster lässt sich zwischen freiem Pinsel und Hexfeldern (bzw. Feldern bei quadratischem Raster) umschalten. Dann deckt ein Klick genau ein Feld auf oder zu, Ziehen erfasst mehrere Felder – ideal für Hexcrawls.
-- **Erkunden durch Bewegung:** Mit „Erkunden: Sichtweite“ (pro Szene, im Wolkennebel- und im Pinsel-Fenster) ziehen die Wolken entlang des Wegs von Spieler-Tokens automatisch ab, auch beim Platzieren eines Tokens. In den Token-Einstellungen (Reiter Sicht) bekommt ein Token eine eigene „Aufdeckungs-Reichweite“ – damit erkundet z. B. ein Gruppen-Token, egal wem er gehört; 0 schaltet es für einen Token ab.
-- **GM-Sicht:** Der Umschalter mit dem Auge macht Gebietswolken und Wolkennebel für den GM durchscheinend (Deckkraft als eine Welt-Einstellung in den Moduleinstellungen, gleich für alle GMs); ausgeschaltet sieht der GM genau die Spielersicht. Der Schalter gilt auch beim Malen mit dem Nebel-Pinsel. Spieler sehen die Wolken immer voll deckend.
-- **Wolkenfarbe:** Die Wolken übernehmen beim Laden einer Szene einen leichten Farbstich aus dem Kartenbild, damit sie zur Karte passen.
-- **Wolkenschatten:** Gebietswolken und Wolkennebel werfen einen weichen Schatten schräg nach rechts unten auf die Karte. An freigelegten Stellen wirken die Wolken dadurch, als würden sie über der Karte schweben.
-- **Gipfel über den Wolken:** Mit dem Berg-Werkzeug umrandest du einen Gipfel auf dem Kartenbild. Liegen Wolken darunter, ragt genau dieses Stück Karte aus der Wolkendecke heraus – Spitze und Flanken scharf, der Fuß löst sich wolkig auf, mit Nebelschwaden und einem Schatten, der schräg über die Wolken fällt. Ohne Wolken darunter bleibt der Gipfel unsichtbar. Ein Klick in einen Gipfel wählt ihn aus: Klick auf eine Kante legt fest, ob sie Fuß (versinkt in den Wolken, hellblau) oder Grat (bleibt scharf, gold) ist, Punkte ziehen, „+“ auf Kanten einfügen, Rechtsklick auf einen Punkt löscht ihn, Ziehen im Gipfel verschiebt ihn, Rechtsklick in den Gipfel löscht ihn.
-- Rechtsklick auf einen Marker (als GM, auf jeder Ebene) öffnet das Schnellmenü zum Aufdecken. In der Markerliste geht das über das Status-Symbol.
-- Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
+- **Schnellmenü:** Rechtsklick auf einen Marker (GM, auf jeder Ebene) wechselt den Stand. In der Markerliste geht das über das Status-Symbol.
+- **Aufdecken:** Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
+- **Wolken über Gebieten:** Mit „Wolken, solange unbekannt“ (Tab *Entdeckung*) liegt ein unbekanntes Gebiet für Spieler unter Wolken. Als Gerücht lichten sie sich, beim Aufdecken ziehen sie für alle sichtbar ab.
+
+## Wolkennebel
+
+Eine Wolkendecke über der ganzen Szene, die du Stück für Stück freilegst.
+
+- **Bedecken:** Knopf *Wolkennebel* → *Alles bedecken*. Alternativ mit *Wolken malen* nur einzelne Bereiche bedecken.
+- **Freilegen:** *Wolken wegwischen* – die getroffenen Wolken ziehen für alle sichtbar ab.
+- **Pinsel-Fenster:** erscheint, solange ein Wolken-Pinsel aktiv ist. Es bietet Pinselgröße, Umschalter *Freier Pinsel* / *Hexfelder*, Rückgängig sowie Alles bedecken / freigeben.
+- **Hexfelder:** Im Feld-Modus deckt ein Klick genau ein Hex- bzw. Rasterfeld auf oder zu, Ziehen erfasst mehrere Felder – ideal für Hexcrawls.
+- **Tasten:** `[` und `]` ändern die Pinselgröße, `Strg+Z` nimmt den letzten Strich zurück.
+- **Was Spieler sehen:** Die Wolken liegen über Karte, Tokens, Markern und Notizen. Marker unter Wolken reagieren für Spieler nicht und fehlen in ihrer Markerliste, bis die Stelle frei ist.
+- **Aussehen:** Die Wolkendecke übernimmt einen leichten Farbstich aus dem Kartenbild und wirft einen weichen Schatten auf die freie Karte.
+
+### Erkunden durch Bewegung
+
+Bewegt sich die Gruppe, ziehen die Wolken entlang ihres Wegs ab – im Tempo des Tokens.
+
+- **Sichtweite der Szene:** im Wolkennebel- oder Pinsel-Fenster unter *Erkunden: Sichtweite (Felder)*. Sie gilt für alle Tokens von Spielern auf dieser Szene, 0 schaltet das Erkunden aus.
+- **Reichweite eines Tokens:** in den Token-Einstellungen (Reiter *Sicht*) unter *Aufdeckungs-Reichweite*. Leer heißt Szenenwert, eine Zahl über 0 lässt diesen Token mit genau dieser Reichweite erkunden – auch einen Gruppen-Token, der dem GM gehört. 0 schaltet ihn ab.
+- Gespeichert wird über die aktive Spielleitung. Ohne GM online wird beim Bewegen nichts aufgedeckt.
+
+### GM-Sicht
+
+Der Augen-Knopf schaltet zwischen durchscheinenden Wolken und der echten Spielersicht um. Er gilt für Wolkennebel, Gebietswolken und Gipfel und auch beim Pinseln. Wie durchscheinend, legt *GM-Sicht: Deckkraft der Wolken* in den Moduleinstellungen fest. Spieler sehen die Wolken immer voll deckend.
+
+## Gipfel über den Wolken
+
+Markante Berge können aus der Wolkendecke herausragen, auch wenn das Land darum noch unentdeckt ist.
+
+1. Werkzeug *Gipfel über den Wolken* wählen und den Berg auf dem Kartenbild eng umranden. Doppelklick oder Enter schließt den Umriss.
+2. Liegen Wolken darunter, wird genau dieses Stück Karte über den Wolken gezeichnet. Ohne Wolken darunter bleibt der Gipfel unsichtbar und verdeckt keine Tokens.
+
+**Fuß und Grat:** Jede Kante des Umrisses ist entweder **Fuß** (hellblau, endet weich in den Wolken) oder **Grat** (gold, bleibt scharf). Neue Gipfel nutzen ihre unteren Kanten als Fuß.
+
+**Bearbeiten** mit aktivem Gipfel-Werkzeug:
+
+- In einen Gipfel klicken wählt ihn aus.
+- Klick auf eine Kante oder ihr „+“ schaltet zwischen Fuß und Grat um.
+- „+“ ziehen fügt einen Punkt ein, Punkte ziehen verschiebt sie, Rechtsklick auf einen Punkt löscht ihn.
+- In den Gipfel klicken und ziehen verschiebt ihn, Rechtsklick in den Gipfel löscht ihn.
+
+Gipfel brauchen ein Hintergrundbild der Szene.
+
+## Einstellungen
+
+**Moduleinstellungen**
+
+| Einstellung | Wirkung |
+|---|---|
+| Wissensstand neuer Marker | Stand, mit dem neue Marker angelegt werden |
+| Entdeckungen ankündigen | Banner für alle, wenn ein Ort zum Gerücht oder bekannt wird |
+| Kamera zur Entdeckung schwenken | schwenkt die Spieleransicht zum aufgedeckten Ort |
+| Entdeckungen im Chat festhalten | Chat-Eintrag, Klick darauf schwenkt zum Ort |
+| Detailstufen beim Zoomen / Detailstufen-Faktor | blendet Marker je nach Zoom ein |
+| Reisestrecke pro Tag | für die Reisezeit von Routen, 0 blendet sie aus |
+| Spieler-Notizen erlauben | erlaubt Spielern eigene Pins |
+| GM-Sicht: Deckkraft der Wolken | wie deutlich GMs die Wolken sehen, gilt für alle GMs |
+
+**Pro Szene:** Erkunden-Sichtweite (Wolkennebel- oder Pinsel-Fenster).
+**Pro Token:** Aufdeckungs-Reichweite (Token-Einstellungen, Reiter *Sicht*).
 
 ## Installation
 
@@ -66,29 +148,22 @@ In Foundry unter *Add-on-Module → Modul installieren* diese Manifest-URL einf�
 https://github.com/ragnaykja/foundry-atlas/releases/latest/download/module.json
 ```
 
-## Installation (Entwicklung)
-
-Den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
+Für die Entwicklung den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
 
 ```bash
 ln -s /pfad/zu/foundry-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/atlas-markers"
 ```
 
-Danach im Spiel unter *Module verwalten* aktivieren.
+## Kompatibilität
 
-## Release erstellen
+Foundry VTT ab Version 12, freigegeben für Version 14.
 
-```bash
-tools/release.sh patch            # 0.1.0 → 0.1.1
-tools/release.sh minor -n "Neu: …" # 0.1.0 → 0.2.0 mit eigenen Release-Notes
-tools/release.sh 1.0.0 --dry-run  # nur prüfen, nichts veröffentlichen
-```
+## Technische Hinweise
 
-Das Skript prüft zuerst, dass der Arbeitsstand sauber ist und dass nur die GitHub-noreply-Adresse in Commits und Dateien vorkommt. Dann setzt es Version und Download-Link, taggt, pusht, baut `module.zip` und legt das GitHub-Release an. Ohne `-n` werden die Commit-Titel seit dem letzten Release als Notes genutzt.
+- Alle Daten liegen in den Flags der Szene unter `atlas-markers`: `markers` (Marker), `fog` (Wolkennebel), `peaks` (Gipfel) und `exploreRadius` (Sichtweite). Die Reichweite eines Tokens liegt in dessen Flags.
+- Szenen-Flags werden an alle Clients übertragen. Was Spieler nicht wissen sollen, zeigt das Modul nirgends in der Oberfläche an; technisch steht es aber im Datensatz der Szene.
+- Wolken und Gipfel werden einmal vorberechnet und kosten im laufenden Spiel wenig Leistung.
 
-## Technik
+## Mitwirkende
 
-- Gespeichert wird in `scene.flags.atlas-markers.markers` (Objekt nach ID). Änderungen synchronisieren über `updateScene`.
-- Eigene `InteractionLayer` in der Gruppe `interface`.
-- Kompatibel mit Foundry v12 und v13 (Scene-Controls in beiden Formaten).
-- Hinweis: Flags werden an alle Clients übertragen. Versteckte Marker werden Spielern nicht angezeigt, sind aber technisch im Szenen-Datensatz lesbar.
+- [Ragna](https://github.com/ragnaykja)

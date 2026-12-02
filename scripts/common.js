@@ -72,6 +72,17 @@ export function polygonCenter(points) {
   return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
+/** Whether a point lies inside a polygon given as a flat [x0,y0,x1,y1,...] list (even-odd rule). */
+export function pointInPolygon(x, y, pts) {
+  let inside = false;
+  const n = pts.length / 2;
+  for ( let i = 0, j = n - 1; i < n; j = i++ ) {
+    const xi = pts[i * 2], yi = pts[(i * 2) + 1], xj = pts[j * 2], yj = pts[(j * 2) + 1];
+    if ( ((yi > y) !== (yj > y)) && (x < ((((xj - xi) * (y - yi)) / (yj - yi)) + xi)) ) inside = !inside;
+  }
+  return inside;
+}
+
 /** Length of an open polyline. */
 export function polylineLength(points) {
   let len = 0;
@@ -97,12 +108,12 @@ export function pointAlong(points, d) {
 /*  Marker vocabulary                           */
 /* -------------------------------------------- */
 
-export const TYPES = ["pin", "area", "label", "route"];
+const TYPES = ["pin", "area", "label", "route"];
 export const TYPE_ICONS = { pin: "fa-location-dot", area: "fa-draw-polygon", label: "fa-font", route: "fa-route" };
 
 /** Detail tiers: 1 is always shown, higher tiers appear when zooming in. */
 export const TIERS = [1, 2, 3, 4];
-export const DEFAULT_TIER = { pin: 3, area: 1, label: 1, route: 2 };
+const DEFAULT_TIER = { pin: 3, area: 1, label: 1, route: 2 };
 
 export const SHAPES = ["circle", "pin", "shield", "diamond", "square", "none"];
 export const AREA_STYLES = ["solid", "territory", "hatched", "dashed"];

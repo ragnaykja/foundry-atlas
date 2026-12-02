@@ -26,7 +26,7 @@ function center(doc, changes = {}) {
 }
 
 /** The token's own range in grid squares, or null if it has none. */
-export function tokenExploreRadius(doc) {
+function tokenExploreRadius(doc) {
   const raw = doc.getFlag?.(MODULE_ID, "exploreRadius") ?? doc.flags?.[MODULE_ID]?.exploreRadius;
   if ( (raw === undefined) || (raw === null) || (raw === "") ) return null;
   const r = Number(raw);
@@ -34,7 +34,7 @@ export function tokenExploreRadius(doc) {
 }
 
 /** How far a token uncovers on its scene (grid squares; 0 = not at all). */
-export function exploreRadiusOf(doc) {
+function exploreRadiusOf(doc) {
   const own = tokenExploreRadius(doc);
   if ( own !== null ) return own;
   if ( doc.hidden || !doc.actor?.hasPlayerOwner ) return 0;

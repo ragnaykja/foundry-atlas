@@ -1,4 +1,4 @@
-import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
+import { MODULE_ID, compat, t, getPeaks, savePeaks, pointInPolygon } from "./common.js";
 import { makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
 
 /*
@@ -84,15 +84,6 @@ export function toggleFootEdge(peak, index) {
   return savePeaks(getPeaks().map(p => (p.id === peak.id ? { ...p, foot } : p)));
 }
 
-function insidePolygon(x, y, pts) {
-  let inside = false;
-  for ( let i = 0, j = (pts.length / 2) - 1; i < pts.length / 2; j = i++ ) {
-    const xi = pts[i * 2], yi = pts[(i * 2) + 1], xj = pts[j * 2], yj = pts[(j * 2) + 1];
-    if ( ((yi > y) !== (yj > y)) && (x < ((((xj - xi) * (y - yi)) / (yj - yi)) + xi)) ) inside = !inside;
-  }
-  return inside;
-}
-
 /** The foot edges as segments with their inward normal. */
 function footSegments(peak) {
   const pts = peak.points;
@@ -107,7 +98,7 @@ function footSegments(peak) {
     if ( !len ) continue;
     let nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-    if ( !insidePolygon(mx + (nx * 2), my + (ny * 2), pts) ) {
+    if ( !pointInPolygon(mx + (nx * 2), my + (ny * 2), pts) ) {
       nx = -nx;
       ny = -ny;
     }
