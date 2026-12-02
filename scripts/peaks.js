@@ -88,6 +88,11 @@ function insidePolygon(x, y, pts) {
   return inside;
 }
 
+/** Cloud height at a foot edge: full on level edges, about a third on vertical ones. */
+function footDepth(f, depth) {
+  return depth * (0.35 + (0.65 * f.level));
+}
+
 /** The foot edges as segments with their inward normal. */
 function footSegments(peak) {
   const pts = peak.points;
@@ -106,7 +111,9 @@ function footSegments(peak) {
       nx = -nx;
       ny = -ny;
     }
-    out.push({ x0, y0, x1, y1, len, nx, ny, mx, my });
+    // Level edges carry the full cloud height, steep ones much less (1 = horizontal, 0 = vertical)
+    const level = Math.abs(x1 - x0) / len;
+    out.push({ x0, y0, x1, y1, len, nx, ny, mx, my, level });
   }
   return out;
 }
@@ -220,7 +227,7 @@ export class CloudPeaks {
     for ( const f of feet ) {
       for ( let a = rnd() * R; a < f.len; a += R * (0.7 + (rnd() * 0.6)) ) {
         if ( rnd() < 0.25 ) continue;
-        const d = depth * (rnd() * 0.7);
+        const d = footDepth(f, depth) * (rnd() * 0.7);
         const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
         const p = { x, y, rnd: rnd(), size: R * (1.2 + (rnd() * 0.8)), stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
         const look = puffLook(p, grid);
@@ -247,7 +254,7 @@ export class CloudPeaks {
     for ( const f of feet ) {
       const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
       // Stamps reach about one R beyond their center, so they stay within the foot height
-      const top = Math.max(0, depth - R);
+      const top = Math.max(0, footDepth(f, depth) - R);
       for ( let d = -R * 0.6; d <= top; d += R * 0.35 ) {
         const t = top ? Math.max(0, d / top) : 0; // 0 at the edge, 1 at the top of the foot
         for ( let a = -R; a <= f.len + R; a += R * (0.45 + (rnd() * 0.35)) ) {
