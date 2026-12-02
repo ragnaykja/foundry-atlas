@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor, cloudTintAt, fillWithCloudNoise
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor, cloudTintAt
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -136,7 +136,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       if ( cover.shadow && cover.base && !cover.shadow.destroyed ) cover.shadow.alpha = shadowStrength * cover.base.alpha;
     }
     for ( const cover of covers ) {
-      if ( cover.dissolving || !cover.puffs ) continue;
+      if ( cover.dissolving || cover.still || !cover.puffs ) continue;
       const r = cover.radius;
       for ( const s of cover.puffs ) {
         if ( s.animating || (s.visible === false) ) continue;
@@ -152,8 +152,6 @@ export class AtlasMarkerLayer extends BaseLayer {
   /** The light has to be applied again (world time or settings changed, clouds rebuilt). */
   #lightDirty = true;
 
-  #weatherFrame = 0;
-
   markLightDirty() {
     this.#lightDirty = true;
   }
@@ -165,7 +163,6 @@ export class AtlasMarkerLayer extends BaseLayer {
    */
   #updateWeather(covers, time) {
     const drift = Math.max(0, Number(setting("cloudDrift")) || 0);
-    const frame = this.#weatherFrame++;
     const relight = this.#lightDirty;
     if ( relight ) {
       this.#lightDirty = false;
@@ -176,33 +173,43 @@ export class AtlasMarkerLayer extends BaseLayer {
     const travel = drift * grid * time; // grid squares per second
     const ox = WIND_DIR.x * travel, oy = WIND_DIR.y * travel;
 
-    // The fog's deck texture moves every frame (cheap: just its tile offset)
+    // Only the deck texture drifts: moving its tile offset every frame is nearly free and smooth
     for ( const cover of covers ) {
       const deck = cover.deck;
       if ( !deck || deck.destroyed ) continue;
       if ( drift || relight ) deck.tilePosition.set(deck.atlasOrigin.x + ox, deck.atlasOrigin.y + oy);
       if ( relight ) deck.tint = light.tint;
     }
+    // Puffs take the drifting pattern too - but only those on screen (cheap enough per frame)
+    if ( drift && !relight ) {
+      const view = this.#viewRect(grid);
+      for ( const cover of covers ) {
+        for ( const s of cover.puffs ?? [] ) {
+          if ( (s.visible === false) || (s.home.x < view.x0) || (s.home.x > view.x1) || (s.home.y < view.y0) || (s.home.y > view.y1) ) continue;
+          s.tint = multiplyColor(cloudTintAt(s.home.x - ox, s.home.y - oy, grid, s.rnd), light.tint);
+        }
+      }
+      return;
+    }
+    if ( !relight ) return;
 
-    // Puff colors and the area clouds' fill follow every few frames
-    if ( !relight && (!drift || (frame % 6)) ) return;
+    // New light (time of day, settings, rebuilt clouds): recolor all puffs, move shadows
     for ( const cover of covers ) {
-      if ( !cover.deck && cover.points && cover.base && !cover.base.destroyed ) {
-        cover.base.clear();
-        fillWithCloudNoise(cover.base, cover.points, grid, { x: ox, y: oy });
-        cover.base.tint = light.tint;
-      }
-      for ( const s of cover.puffs ?? [] ) {
-        if ( !relight && (s.visible === false) ) continue;
-        s.tint = multiplyColor(cloudTintAt(s.home.x - ox, s.home.y - oy, grid, s.rnd), light.tint);
-      }
-      if ( !relight ) continue;
+      for ( const s of cover.puffs ?? [] ) s.tint = multiplyColor(cloudTintAt(s.home.x - ox, s.home.y - oy, grid, s.rnd), light.tint);
       const shadow = cover.shadow;
       if ( shadow?.atlasBase && !shadow.destroyed ) {
         shadow.position.set(shadow.atlasBase.x + (grid * light.shadow.x), shadow.atlasBase.y + (grid * light.shadow.y));
       }
     }
     if ( relight ) this.peaks?.applyLight(light);
+  }
+
+  /** The part of the scene on screen (with a margin), in scene coordinates. */
+  #viewRect(margin) {
+    const screen = canvas.app.renderer.screen;
+    const wt = canvas.stage.worldTransform;
+    const a = wt.applyInverse({ x: screen.x, y: screen.y }), b = wt.applyInverse({ x: screen.x + screen.width, y: screen.y + screen.height });
+    return { x0: Math.min(a.x, b.x) - margin, y0: Math.min(a.y, b.y) - margin, x1: Math.max(a.x, b.x) + margin, y1: Math.max(a.y, b.y) + margin };
   }
 
   /** How opaque clouds are for this user: players always see them solid, the GM per GM vision. */

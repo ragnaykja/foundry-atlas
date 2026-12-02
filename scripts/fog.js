@@ -292,6 +292,7 @@ export class CloudFog {
     deck.tilePosition.set(deck.atlasOrigin.x, deck.atlasOrigin.y);
     deck.mask = base;
     cover.deck = deck;
+    cover.still = true; // thousands of puffs: no per-frame float (the deck texture drifts instead)
 
     // Puffs: one sprite each, bright and grey parts follow a smooth brightness field
     const layer = cover.addChild(new PIXI.Container());

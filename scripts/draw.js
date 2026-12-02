@@ -461,18 +461,12 @@ function makePuffTexture(index) {
 }
 
 /** Brightest and darkest cloud color. */
-/** Neutral cloud colors (brightest top, darkest valley, opaque base), used without a map image. */
-const NEUTRAL_PALETTE = { light: [255, 255, 255], dark: [146, 156, 176], base: [218, 222, 229] };
+/** Neutral cloud colors (brightest top, darkest valley), used without a map image. */
+const NEUTRAL_PALETTE = { light: [255, 255, 255], dark: [146, 156, 176] };
 let palette = NEUTRAL_PALETTE;
 
 const toInt = rgb => (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
 const mixRGB = (a, b, f) => a.map((v, i) => Math.round(v + ((b[i] - v) * f)));
-
-/** Opaque base color below the cloud puffs. */
-function cloudBaseColor() {
-  return toInt(palette.base);
-}
-
 
 /**
  * Tune the cloud colors to a map's overall color, so clouds sit in the picture instead of
@@ -491,7 +485,7 @@ export function setCloudPalette(mapRGB) {
   const hue = mapRGB.map(v => Math.round(200 + ((v / max) * 55)));
   const light = mixRGB([255, 254, 250], hue, 0.12);
   const dark = mixRGB([146, 156, 176], mixRGB(hue, [70, 80, 100], 0.55), 0.3);
-  palette = { light, dark, base: mixRGB(light, dark, 0.3) };
+  palette = { light, dark };
 }
 
 /**
@@ -649,19 +643,6 @@ function cloudNoiseAt(x, y, grid = 100) {
 }
 
 /**
- * A polygon filled with the cloud noise, aligned to the scene (so neighbouring covers match).
- * @param {PIXI.Graphics} g
- */
-export function fillWithCloudNoise(g, points, grid = 100, offset = null) {
-  const scale = cloudNoiseScale(grid);
-  const matrix = new PIXI.Matrix().scale(scale, scale);
-  if ( offset ) matrix.translate(offset.x, offset.y); // wind drift
-  if ( typeof g.beginTextureFill === "function" ) g.beginTextureFill({ texture: getCloudNoise().texture, matrix });
-  else g.beginFill(cloudBaseColor(), 1);
-  return g.drawPolygon(points).endFill();
-}
-
-/**
  * Shape and color of one cloud puff: a random shape, colored by the brightness field at its
  * place plus a little randomness.
  */
@@ -804,9 +785,16 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   shadow.position.x += grid * CLOUD_CAST.x;
   shadow.position.y += grid * CLOUD_CAST.y;
 
-  // Opaque base so nothing shows through between the puffs
-  const base = c.addChild(new PIXI.Graphics());
-  fillWithCloudNoise(base, points, grid);
+  // Opaque cloud deck under the puffs: the scene-aligned cloud texture, cut to the area with a
+  // plain shape mask (cheap), so it can drift with the wind by just moving the texture
+  const clip = c.addChild(new PIXI.Graphics());
+  clip.beginFill(0xFFFFFF, 1).drawPolygon(points).endFill();
+  const base = c.addChild(new PIXI.TilingSprite(getCloudNoise().texture, bounds.width, bounds.height));
+  base.position.set(bounds.x, bounds.y);
+  base.tileScale.set(cloudNoiseScale(grid));
+  base.atlasOrigin = { x: -bounds.x, y: -bounds.y };
+  base.tilePosition.set(base.atlasOrigin.x, base.atlasOrigin.y);
+  base.mask = clip;
 
   const sprites = [];
   for ( const p of puffs ) {
@@ -832,7 +820,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   }
   c.puffs = sprites;
   c.base = base;
-  c.points = points; // the deck texture is redrawn as it drifts
+  c.deck = base;
   c.shadow = shadow;
   c.radius = radius;
   c.center = center;
