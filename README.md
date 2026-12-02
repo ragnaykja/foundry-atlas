@@ -108,6 +108,8 @@ Private Notizen sieht die Spielleitung halb durchsichtig in der Farbe des jeweil
 
 - **Schnellmenü:** Rechtsklick auf einen Marker (GM, auf jeder Ebene) wechselt den Stand. In der Markerliste geht das über das Status-Symbol.
 - **Aufdecken:** Wird ein Ort zum Gerücht oder bekannt, sehen alle ein Banner, und der Marker erscheint mit Animation. Kamera-Schwenk und Chat-Eintrag lassen sich zuschalten.
+- **Aufdecken öffnet den Wolkennebel:** Wird ein Ort bekannt oder besucht, zieht der Wolkennebel dort für alle sichtbar ab – um Orte 1,5 Felder herum, entlang von Routen und Bogen-Beschriftungen, über der ganzen Fläche von Gebieten. Gerüchte öffnen nichts.
+- **Entdecken durch Nähe:** Kommt ein erkundender Token auf seinem Weg einem unbekannten Ort oder Gerücht in Sichtweite, wird der Ort bekannt – mit Banner, und der Nebel öffnet sich dort. Gebiete werden entdeckt, sobald die Gruppe sie betritt. Für versteckte Orte das Häkchen *Durch Nähe entdecken* im Tab *Entdeckung* abschalten.
 - **Wolken über Gebieten:** Mit „Wolken, solange unbekannt“ (Tab *Entdeckung*) liegt ein unbekanntes Gebiet für Spieler unter Wolken. Als Gerücht lichten sie sich, beim Aufdecken ziehen sie für alle sichtbar ab.
 
 ## Wolkennebel
@@ -179,6 +181,8 @@ Gipfel brauchen ein Hintergrundbild der Szene.
 | Detailstufen beim Zoomen / Detailstufen-Faktor | blendet Marker je nach Zoom ein |
 | Reisestrecke pro Tag | für die Reisezeit von Routen, 0 blendet sie aus |
 | Spieler-Notizen erlauben | erlaubt Spielern eigene Pins |
+| Aufdecken öffnet den Wolkennebel | Nebel zieht ab, wenn ein Ort bekannt wird |
+| Orte durch Nähe entdecken | erkundende Tokens entdecken Orte in Sichtweite |
 | GM-Sicht: Deckkraft der Wolken | wie deutlich GMs die Wolken sehen, gilt für alle GMs |
 | Deckkraft privater Spieler-Notizen (GM) | wie deutlich der GM private Notizen der Spieler sieht |
 | Ziehende Wolken (Tempo) | wie schnell das Wolkenmuster zieht, 0 = aus |

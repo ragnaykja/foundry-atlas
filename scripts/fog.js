@@ -550,15 +550,15 @@ export class CloudFog {
     if ( !this.mask ) return [];
     const reveal = stroke.mode === "reveal";
     if ( stroke.cells ) {
-      // One stamp per cell: the base reaches past the cell (puffs left at its border lie over
-      // the map), the shadow stays inside it
+      // Whole shapes (grid cells, revealed areas) in their real outline: cleared, the base
+      // reaches a bit past the shape (puffs left at its border lie over the map) and the shadow
+      // stays inside; covered, the base stays inside and the shadow reaches a little beyond
       const out = [];
       for ( const pts of stroke.cells.slice(from) ) {
-        const c = cellInfo(pts);
-        const dot = { mode: stroke.mode, pts: [c.x, c.y] };
-        const baseR = reveal ? c.outer + (this.R * 1.2) : c.outer;
-        const castR = reveal ? c.inner * 0.85 : c.outer + (this.R * 0.4);
-        out.push(...this.#stampPath(this.mask, dot, baseR, 0), ...this.#stampPath(this.cast, dot, castR, 0));
+        out.push(
+          this.#stampPolygon(this.mask, pts, reveal ? this.R * 1.2 : 0, reveal),
+          this.#stampPolygon(this.cast, pts, reveal ? 0 : this.R * 0.4, reveal)
+        );
       }
       return out;
     }
@@ -568,6 +568,15 @@ export class CloudFog {
     const baseR = reveal ? stroke.r + (this.R * 1.2) : Math.max(this.R * 0.3, stroke.r - (this.R * 0.3));
     const castR = reveal ? Math.max(this.R * 0.5, stroke.r - (this.R * 0.4)) : stroke.r + (this.R * 0.6);
     return [...this.#stampPath(this.mask, stroke, baseR, from), ...this.#stampPath(this.cast, stroke, castR, from)];
+  }
+
+  /** A shape stamped into a mask, grown by `grow` on all sides (a thick outline around it). */
+  #stampPolygon(mask, pts, grow, erase) {
+    const g = mask.stamps.addChild(new PIXI.Graphics());
+    if ( grow > 0 ) g.lineStyle({ width: grow * 2, color: 0xFFFFFF, alpha: 1, join: PIXI.LINE_JOIN?.ROUND ?? "round" });
+    g.beginFill(0xFFFFFF, 1).drawPolygon(pts).endFill();
+    g.blendMode = erase ? PIXI.BLEND_MODES.ERASE : PIXI.BLEND_MODES.NORMAL;
+    return g;
   }
 
   #stampPath(mask, stroke, r, from) {

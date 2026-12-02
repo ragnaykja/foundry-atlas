@@ -139,7 +139,9 @@
       "Shared": "Share with the party",
       "SharedHint": "Otherwise only you can see this note.",
       "Clouds": "Clouds while unknown",
-      "CloudsHint": "Players see the area under clouds while it is unknown. As a rumor they thin out; when revealed they drift away for everyone."
+      "CloudsHint": "Players see the area under clouds while it is unknown. As a rumor they thin out; when revealed they drift away for everyone.",
+      "AutoDiscover": "Discover by proximity",
+      "AutoDiscoverHint": "When an exploring token comes within sight, the place becomes known automatically. Turn off for hidden places."
     },
     "Note": {
       "TitleNew": "Place a note",
@@ -246,6 +248,14 @@
       "privateNoteOpacity": {
         "Name": "Opacity of players' private notes (GM)",
         "Hint": "How clearly the GM sees players' private, unshared notes. They appear in the player's color. Toggle them with the button in the map marker toolbar."
+      },
+      "revealOpensFog": {
+        "Name": "Revealing opens the cloud fog",
+        "Hint": "When a place becomes known or visited, the cloud fog drifts away there – around places, along routes, over the whole of areas. Rumors open nothing."
+      },
+      "discoverByProximity": {
+        "Name": "Discover places by proximity",
+        "Hint": "Unknown places and rumors become known when an exploring token (the scene's sight range or its own reveal range) comes close. Can be turned off per marker (Discovery tab)."
       }
     },
     "Unnamed": "(unnamed)",

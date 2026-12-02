@@ -1,7 +1,11 @@
 import {
   MODULE_ID, LAYER_NAME, SOCKET, t, setting, escapeHTML,
-  STATE_RANK, STATE_ICONS, stateOf, playerName, anchorOf, ensureRumorOffset, saveMarker
+  STATE_RANK, STATE_ICONS, stateOf, playerName, anchorOf, ensureRumorOffset, saveMarker, getFog
 } from "./common.js";
+import { appendFogStrokes } from "./fog.js";
+
+/** Around a revealed place the cloud fog opens this far (grid squares); lines open this wide. */
+const REVEAL_RADIUS = { place: 1.5, line: 0.8 };
 
 /**
  * Change what the party knows about a marker.
@@ -10,15 +14,37 @@ import {
  * @param {string} state
  * @param {{announce?: boolean}} options
  */
-export async function setMarkerState(marker, state, { announce = setting("announceReveal") } = {}) {
+export async function setMarkerState(marker, state, { announce = setting("announceReveal"), scene = canvas.scene } = {}) {
   const previous = stateOf(marker);
   if ( previous === state ) return;
   const updated = foundry.utils.deepClone(marker);
   updated.state = state;
   updated.hidden = false; // legacy v0.1 flag
   if ( state === "rumor" ) ensureRumorOffset(updated);
-  await saveMarker(updated);
-  if ( announce ) announceIfRevealed(previous, updated);
+  await saveMarker(updated, scene);
+  openFogFor(previous, updated, scene);
+  if ( announce ) announceIfRevealed(previous, updated, scene);
+}
+
+/**
+ * When a place becomes known (or visited) and the scene has cloud fog, the fog opens there:
+ * around a place, along a route or curved label, over the whole of an area.
+ * Rumors open nothing - their location is not certain.
+ */
+export function openFogFor(previousState, marker, scene = canvas.scene) {
+  if ( !game.user.isGM || marker.owner || !setting("revealOpensFog") ) return;
+  const known = STATE_RANK.known;
+  if ( (STATE_RANK[stateOf(marker)] < known) || (STATE_RANK[previousState] >= known) ) return;
+  if ( !scene || !getFog(scene).enabled ) return;
+  const grid = scene.grid?.size ?? canvas.grid?.size ?? 100;
+  const id = foundry.utils.randomID();
+  const pts = marker.points ?? [];
+  let stroke;
+  if ( (marker.type === "area") && (pts.length >= 6) ) stroke = { id, mode: "reveal", r: 1, pts: [], cells: [pts.map(Math.round)] };
+  else if ( pts.length >= 4 ) stroke = { id, mode: "reveal", r: Math.round(grid * REVEAL_RADIUS.line), pts: pts.map(Math.round) };
+  else stroke = { id, mode: "reveal", r: Math.round(grid * REVEAL_RADIUS.place), pts: [Math.round(marker.x), Math.round(marker.y)] };
+  stroke.marker = marker.id;
+  return appendFogStrokes([stroke], scene);
 }
 
 /** Announce when a marker became a rumor or became known (not for "visited" or downgrades). */

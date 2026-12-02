@@ -37,6 +37,10 @@ Hooks.once("init", () => {
   register("lodScale", Number, 1, { range: { min: 0.2, max: 3, step: 0.1 }, onChange: refreshVisibility });
   register("travelPerDay", Number, 24, { onChange: () => canvas?.[LAYER_NAME]?.refreshMarkers() });
 
+  // Discovery and the cloud fog working together
+  register("revealOpensFog", Boolean, true);
+  register("discoverByProximity", Boolean, true);
+
   // Players
   register("allowPlayerNotes", Boolean, true, { requiresReload: true });
 

@@ -3,7 +3,7 @@ import {
   STATES, STATE_ICONS, TIERS, SHAPES, AREA_STYLES, LINE_STYLES, LABEL_STYLES, BADGES, GLYPHS, DEFAULT_GLYPH,
   stateOf, tierOf, ensureRumorOffset, getMarkers, categoriesOf, saveMarker, deleteMarker, rememberStyle
 } from "./common.js";
-import { announceIfRevealed } from "./discovery.js";
+import { announceIfRevealed, openFogFor } from "./discovery.js";
 import { saveNote, removeNote } from "./notes.js";
 import { promptTemplate } from "./templates.js";
 
@@ -136,6 +136,7 @@ function buildConfigForm(m) {
   const discovery = [
     field(t("Config.State"), select("state", STATES, state, "States"), t("Config.StateHint")),
     m.type === "area" ? field(t("Config.Clouds"), checkbox("clouds", !!m.clouds), t("Config.CloudsHint")) : "",
+    field(t("Config.AutoDiscover"), checkbox("autoDiscover", m.autoDiscover !== false), t("Config.AutoDiscoverHint")),
     `<fieldset class="atlas-rumor-fields" ${state === "rumor" ? "" : "hidden"}>
       <legend><i class="fa-solid ${STATE_ICONS.rumor}"></i> ${t("States.rumor")}</legend>
       ${field(t("Config.RumorName"), text("rumorName", m.rumorName, `placeholder="${t("Rumor.Default")}"`))}
@@ -343,13 +344,17 @@ export async function editMarker(marker, { isNew = false } = {}) {
   if ( marker.type === "pin" ) updated.rumorFuzzy = !!result.rumorFuzzy;
   if ( marker.type === "route" ) updated.showTravel = !!result.showTravel;
   if ( marker.type === "area" ) updated.clouds = !!result.clouds;
+  updated.autoDiscover = !!result.autoDiscover;
   if ( (updated.type === "label") && !updated.name?.trim() ) return; // an empty label has nothing to show
   if ( stateOf(updated) === "rumor" ) ensureRumorOffset(updated);
   rememberStyle(updated);
   await saveMarker(updated);
   if ( asTemplate ) await promptTemplate(updated);
-  // Newly created markers appear quietly; revealing an existing one is announced
-  if ( !isNew && setting("announceReveal") ) announceIfRevealed(previousState, updated);
+  // Newly created markers appear quietly; revealing an existing one is announced and opens the fog
+  if ( !isNew ) {
+    openFogFor(previousState, updated);
+    if ( setting("announceReveal") ) announceIfRevealed(previousState, updated);
+  }
 }
 
 async function confirmDelete(marker, onDelete = () => deleteMarker(marker.id)) {

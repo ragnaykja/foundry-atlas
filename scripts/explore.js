@@ -1,9 +1,11 @@
-import { MODULE_ID, t, getFog, getExploreRadius } from "./common.js";
+import { MODULE_ID, t, setting, getFog, getMarkers, getExploreRadius, stateOf, pointInPolygon } from "./common.js";
 import { appendFogStrokes } from "./fog.js";
+import { setMarkerState } from "./discovery.js";
 
 /*
- * Exploring by moving: when an exploring token moves on a scene with cloud fog, the clouds
- * around its way drift away. Only the active GM writes, so each move is saved once.
+ * Exploring by moving: when an exploring token moves, the cloud fog around its way drifts away
+ * (on scenes with fog) and places it passes close to become known. Only the active GM writes,
+ * so each move is saved once.
  *
  * Which tokens explore, and how far:
  * - a token with its own range (token settings) explores with that range, whoever owns it;
@@ -46,16 +48,49 @@ function isActiveGM() {
   return !!gm?.isSelf;
 }
 
-/** Reveal along a way on the token's scene (only if that scene has cloud fog). */
+/** A token explored along a way: clear the cloud fog there and discover places nearby. */
 function reveal(doc, from, to) {
   const scene = doc.parent;
   if ( !scene || !isActiveGM() ) return;
   const radius = exploreRadiusOf(doc);
-  if ( (radius <= 0) || !getFog(scene).enabled ) return;
+  if ( radius <= 0 ) return;
   const r = Math.round(radius * (scene.grid?.size ?? 100));
-  const pts = [Math.round(from.x), Math.round(from.y)];
-  if ( Math.hypot(to.x - from.x, to.y - from.y) >= 1 ) pts.push(Math.round(to.x), Math.round(to.y));
-  appendFogStrokes([{ id: foundry.utils.randomID(), mode: "reveal", r, pts, explore: true }], scene);
+  if ( getFog(scene).enabled ) {
+    const pts = [Math.round(from.x), Math.round(from.y)];
+    if ( Math.hypot(to.x - from.x, to.y - from.y) >= 1 ) pts.push(Math.round(to.x), Math.round(to.y));
+    appendFogStrokes([{ id: foundry.utils.randomID(), mode: "reveal", r, pts, explore: true }], scene);
+  }
+  if ( setting("discoverByProximity") ) discoverNear(scene, from, to, r);
+}
+
+function segmentDistance(px, py, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = (dx * dx) + (dy * dy);
+  const f = len2 ? Math.max(0, Math.min(1, (((px - a.x) * dx) + ((py - a.y) * dy)) / len2)) : 0;
+  return Math.hypot(px - (a.x + (f * dx)), py - (a.y + (f * dy)));
+}
+
+/**
+ * Places the party passed close enough to become known: unknown places and rumors within the
+ * sight range of the way (areas also when the way enters them). Markers can opt out
+ * ("discover by proximity" off), player notes never take part.
+ */
+function discoverNear(scene, from, to, r) {
+  for ( const m of getMarkers(scene) ) {
+    if ( m.owner || (m.autoDiscover === false) ) continue;
+    if ( !["unknown", "rumor"].includes(stateOf(m)) ) continue;
+    const pts = m.points ?? [];
+    let near;
+    if ( (m.type === "area") && (pts.length >= 6) ) {
+      near = pointInPolygon(to.x, to.y, pts) || pointInPolygon(from.x, from.y, pts) || (segmentDistance(m.x, m.y, from, to) <= r);
+    }
+    else if ( pts.length >= 4 ) {
+      near = false;
+      for ( let i = 0; (i < pts.length) && !near; i += 2 ) near = segmentDistance(pts[i], pts[i + 1], from, to) <= r;
+    }
+    else near = segmentDistance(m.x, m.y, from, to) <= r;
+    if ( near ) setMarkerState(m, "known", { scene });
+  }
 }
 
 function remember(doc) {

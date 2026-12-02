@@ -139,7 +139,9 @@
       "Shared": "Mit der Gruppe teilen",
       "SharedHint": "Sonst siehst nur du diese Notiz.",
       "Clouds": "Wolken, solange unbekannt",
-      "CloudsHint": "Spieler sehen das Gebiet unter Wolken, solange es unbekannt ist. Bei „Gerücht“ lichten sie sich, beim Aufdecken ziehen sie für alle sichtbar ab."
+      "CloudsHint": "Spieler sehen das Gebiet unter Wolken, solange es unbekannt ist. Bei „Gerücht“ lichten sie sich, beim Aufdecken ziehen sie für alle sichtbar ab.",
+      "AutoDiscover": "Durch Nähe entdecken",
+      "AutoDiscoverHint": "Kommt ein erkundender Token in Sichtweite, wird der Ort automatisch bekannt. Für versteckte Orte abschalten."
     },
     "Note": {
       "TitleNew": "Notiz setzen",
@@ -246,6 +248,14 @@
       "privateNoteOpacity": {
         "Name": "Deckkraft privater Spieler-Notizen (GM)",
         "Hint": "Wie deutlich der GM private, nicht geteilte Notizen der Spieler sieht. Sie erscheinen in der Farbe des Spielers. Ein- und ausblenden über den Knopf in der Kartenmarker-Leiste."
+      },
+      "revealOpensFog": {
+        "Name": "Aufdecken öffnet den Wolkennebel",
+        "Hint": "Wird ein Ort bekannt oder besucht, zieht der Wolkennebel dort ab – um Orte herum, entlang von Routen, über der ganzen Fläche von Gebieten. Gerüchte öffnen nichts."
+      },
+      "discoverByProximity": {
+        "Name": "Orte durch Nähe entdecken",
+        "Hint": "Unbekannte Orte und Gerüchte werden bekannt, wenn ein erkundender Token (Sichtweite der Szene oder eigene Aufdeckungs-Reichweite) in die Nähe kommt. Pro Marker abschaltbar (Tab Entdeckung)."
       }
     },
     "Unnamed": "(ohne Namen)",
