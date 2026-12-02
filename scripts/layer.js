@@ -5,7 +5,7 @@ import {
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
-  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor, cloudTintAt
+  makeCurvedText, makeGlyph, drawPinShape, makeBadge, drawVisitedBadge, drawArea, buildClouds, setPuffLevel, setGroupAlpha, CLOUD_CAST, setCloudPalette, sampleMapColor, cloudTintAt, fillWithCloudNoise
 } from "./draw.js";
 import { editMarker, editNote } from "./config.js";
 import { showMarkerInfo, hoverCardHTML } from "./info.js";
@@ -163,20 +163,36 @@ export class AtlasMarkerLayer extends BaseLayer {
     const drift = Math.max(0, Number(setting("cloudDrift")) || 0);
     const frame = this.#weatherFrame++;
     const relight = this.#lightDirty;
-    if ( !relight && (!drift || (frame % 6)) ) return;
-    this.#lightDirty = false;
-    if ( relight ) this.#light = currentLight();
+    if ( relight ) {
+      this.#lightDirty = false;
+      this.#light = currentLight();
+    }
     const light = this.#light;
     const grid = canvas.grid?.size ?? 100;
     const travel = drift * grid * time; // grid squares per second
     const ox = WIND_DIR.x * travel, oy = WIND_DIR.y * travel;
+
+    // The fog's deck texture moves every frame (cheap: just its tile offset)
     for ( const cover of covers ) {
+      const deck = cover.deck;
+      if ( !deck || deck.destroyed ) continue;
+      if ( drift || relight ) deck.tilePosition.set(deck.atlasOrigin.x + ox, deck.atlasOrigin.y + oy);
+      if ( relight ) deck.tint = light.tint;
+    }
+
+    // Puff colors and the area clouds' fill follow every few frames
+    if ( !relight && (!drift || (frame % 6)) ) return;
+    for ( const cover of covers ) {
+      if ( !cover.deck && cover.points && cover.base && !cover.base.destroyed ) {
+        cover.base.clear();
+        fillWithCloudNoise(cover.base, cover.points, grid, { x: ox, y: oy });
+        cover.base.tint = light.tint;
+      }
       for ( const s of cover.puffs ?? [] ) {
         if ( !relight && (s.visible === false) ) continue;
         s.tint = multiplyColor(cloudTintAt(s.home.x - ox, s.home.y - oy, grid, s.rnd), light.tint);
       }
       if ( !relight ) continue;
-      if ( cover.base && !cover.base.destroyed ) cover.base.tint = light.tint;
       const shadow = cover.shadow;
       if ( shadow?.atlasBase && !shadow.destroyed ) {
         shadow.position.set(shadow.atlasBase.x + (grid * light.shadow.x), shadow.atlasBase.y + (grid * light.shadow.y));

@@ -115,7 +115,7 @@ Bewegt sich die Gruppe, ziehen die Wolken entlang ihres Wegs ab – im Tempo des
 
 ### Ziehende Wolken
 
-Das Muster der Wolkendecke – welche Partien hell, welche grau sind – zieht langsam mit dem Wind. Die Decke selbst bleibt, wo sie ist: Aufgedecktes bleibt aufgedeckt, und die Gipfel stehen still, was sie zusätzlich aus den Wolken hebt. Das Tempo stellst du unter *Ziehende Wolken (Tempo)* ein, 0 schaltet es ab.
+Die Wolkendecke zieht mit dem Wind über die Karte. Was sie verdeckt, bleibt dabei verdeckt: Aufgedecktes bleibt aufgedeckt, und die Gipfel stehen still, was sie zusätzlich aus den Wolken hebt. Das Tempo stellst du unter *Ziehende Wolken (Tempo)* ein, 0 schaltet es ab.
 
 ### Tageszeit
 

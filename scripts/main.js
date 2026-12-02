@@ -58,7 +58,7 @@ Hooks.once("init", () => {
 
   // Weather: drifting cloud pattern (grid squares per second, 0 = still) and time-of-day light
   const relight = () => canvas?.[LAYER_NAME]?.markLightDirty();
-  register("cloudDrift", Number, 0.15, { range: { min: 0, max: 1, step: 0.05 }, onChange: relight });
+  register("cloudDrift", Number, 0.5, { range: { min: 0, max: 3, step: 0.1 }, onChange: relight });
   register("timeOfDay", Boolean, true, { onChange: relight });
 
   // Per viewer: categories hidden via the legend

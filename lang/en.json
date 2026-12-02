@@ -236,7 +236,7 @@
       },
       "cloudDrift": {
         "Name": "Drifting clouds (speed)",
-        "Hint": "How fast the cloud deck's pattern drifts with the wind, in grid squares per second. Revealed areas stay where they are; peaks stand still. 0 = off."
+        "Hint": "How fast the cloud deck drifts with the wind, in grid squares per second. Revealed areas stay where they are; peaks stand still. 0 = off."
       },
       "timeOfDay": {
         "Name": "Light follows game time",

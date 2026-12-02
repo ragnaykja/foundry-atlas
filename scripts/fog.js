@@ -276,19 +276,22 @@ export class CloudFog {
     cover.addChild(cast);
     cover.shadow = cast;
 
-    // Opaque base: the brush texture itself, tinted (no mask pass needed)
+    // Where the deck is: the brush texture (white = covered). It masks the cloud texture above,
+    // so that texture can drift with the wind while the cover itself stays in place.
     this.mask = this.#makeMask(box, k);
     const base = this.mask.sprite;
-    // The cloud noise colors whatever the brush strokes leave covered
-    const scale = cloudNoiseScale(this.grid);
-    const deck = this.mask.stage.addChild(new PIXI.TilingSprite(getCloudNoise().texture, box.width, box.height));
-    deck.position.set(box.x, box.y);
-    deck.tileScale.set(scale);
-    deck.tilePosition.set(-box.x, -box.y);
-    deck.blendMode = PIXI.BLEND_MODES.SRC_ATOP ?? PIXI.BLEND_MODES.NORMAL;
     cover.addChild(base);
     this.base = base;
     cover.base = base; // the layer fades the cast shadow with the base
+
+    // The cloud deck: the scene-aligned cloud texture, shown where the brush strokes leave cover
+    const deck = cover.addChild(new PIXI.TilingSprite(getCloudNoise().texture, box.width, box.height));
+    deck.position.set(box.x, box.y);
+    deck.tileScale.set(cloudNoiseScale(this.grid));
+    deck.atlasOrigin = { x: -box.x, y: -box.y };
+    deck.tilePosition.set(deck.atlasOrigin.x, deck.atlasOrigin.y);
+    deck.mask = base;
+    cover.deck = deck;
 
     // Puffs: one sprite each, bright and grey parts follow a smooth brightness field
     const layer = cover.addChild(new PIXI.Container());

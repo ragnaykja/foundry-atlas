@@ -236,7 +236,7 @@
       },
       "cloudDrift": {
         "Name": "Ziehende Wolken (Tempo)",
-        "Hint": "Wie schnell das Muster der Wolkendecke mit dem Wind zieht, in Feldern pro Sekunde. Aufgedeckte Bereiche bleiben, wo sie sind; Gipfel stehen still. 0 = aus."
+        "Hint": "Wie schnell die Wolkendecke mit dem Wind zieht, in Feldern pro Sekunde. Aufgedeckte Bereiche bleiben, wo sie sind; Gipfel stehen still. 0 = aus."
       },
       "timeOfDay": {
         "Name": "Licht folgt der Spielzeit",

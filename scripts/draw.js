@@ -640,9 +640,10 @@ function cloudNoiseAt(x, y, grid = 100) {
  * A polygon filled with the cloud noise, aligned to the scene (so neighbouring covers match).
  * @param {PIXI.Graphics} g
  */
-function fillWithCloudNoise(g, points, grid = 100) {
+export function fillWithCloudNoise(g, points, grid = 100, offset = null) {
   const scale = cloudNoiseScale(grid);
   const matrix = new PIXI.Matrix().scale(scale, scale);
+  if ( offset ) matrix.translate(offset.x, offset.y); // wind drift
   if ( typeof g.beginTextureFill === "function" ) g.beginTextureFill({ texture: getCloudNoise().texture, matrix });
   else g.beginFill(cloudBaseColor(), 1);
   return g.drawPolygon(points).endFill();
@@ -819,6 +820,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
   }
   c.puffs = sprites;
   c.base = base;
+  c.points = points; // the deck texture is redrawn as it drifts
   c.shadow = shadow;
   c.radius = radius;
   c.center = center;
