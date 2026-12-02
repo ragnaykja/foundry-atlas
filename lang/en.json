@@ -167,7 +167,7 @@
       "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke.",
       "FogNone": "There is no cloud fog here yet. Cover the map with the “Cloud fog” button or paint clouds with “Paint clouds”.",
       "PeakHint": "Outline the peak on the map: clicks place points, double-click or Enter closes it. Click into a finished peak to select it for editing.",
-      "PeakEditHint": "Edit peak: drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click into the peak and drag to move it · right-click inside the peak to delete it."
+      "PeakEditHint": "Edit peak: click an edge to switch it between foot (light blue, sinks into the clouds) and ridge (gold, stays crisp) · drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click into the peak and drag to move it · right-click inside the peak to delete it."
     },
     "List": {
       "Title": "Atlas",
@@ -231,10 +231,6 @@
       "gmCloudOpacity": {
         "Name": "GM vision: cloud opacity",
         "Hint": "How clearly all GMs see area clouds and the cloud fog with GM vision on (eye button in the map marker toolbar). Applies to the whole world. Players always see the clouds solid."
-      },
-      "exploreRadius": {
-        "Name": "Exploring: party sight range (squares)",
-        "Hint": "When a token owned by a player moves, the cloud fog drifts away along its way within this radius – also when it is placed. 0 = off. Only on scenes with cloud fog."
       }
     },
     "Unnamed": "(unnamed)",
@@ -264,6 +260,10 @@
       "NoBackground": "This scene has no background image – peaks need a map image.",
       "DeleteTitle": "Delete peak",
       "DeleteConfirm": "Delete this peak?"
+    },
+    "Explore": {
+      "Radius": "Exploring: sight range (squares)",
+      "Hint": "This scene only. When a player's token moves, the clouds drift away along its way within this radius. 0 = off."
     }
   }
 }

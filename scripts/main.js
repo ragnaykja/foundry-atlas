@@ -37,9 +37,6 @@ Hooks.once("init", () => {
   register("lodScale", Number, 1, { range: { min: 0.2, max: 3, step: 0.1 }, onChange: refreshVisibility });
   register("travelPerDay", Number, 24, { onChange: () => canvas?.[LAYER_NAME]?.refreshMarkers() });
 
-  // Exploring: player tokens uncover the cloud fog around their way (grid squares, 0 = off)
-  register("exploreRadius", Number, 0, { range: { min: 0, max: 10, step: 0.5 } });
-
   // Players
   register("allowPlayerNotes", Boolean, true, { requiresReload: true });
 

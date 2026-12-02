@@ -13,7 +13,7 @@ import { showStateMenu } from "./menu.js";
 import { saveNote } from "./notes.js";
 import { CloudFog, BRUSH_TOOLS } from "./fog.js";
 import { MarkerList } from "./list.js";
-import { CloudPeaks, addPeak, removePeak } from "./peaks.js";
+import { CloudPeaks, addPeak, removePeak, footEdges, footAfterInsert, footAfterRemove, edgeAt, toggleFootEdge } from "./peaks.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
 
@@ -415,7 +415,7 @@ export class AtlasMarkerLayer extends BaseLayer {
         this.#selectedPeakId = null;
         return null;
       }
-      return { kind: "peak", id: peak.id, points: peak.points, closed: true, min: 3 };
+      return { kind: "peak", id: peak.id, points: peak.points, closed: true, min: 3, foot: footEdges(peak) };
     }
     const m = this.selectedMarker;
     if ( !m || !this.#hasPoints(m) ) return null;
@@ -423,9 +423,10 @@ export class AtlasMarkerLayer extends BaseLayer {
   }
 
   /** Save edited points of a peak or marker. */
-  async #saveTarget(target, pts) {
+  async #saveTarget(target, pts, foot) {
     if ( target.kind === "peak" ) {
-      return savePeaks(getPeaks().map(p => (p.id === target.id ? { ...p, points: pts.map(Math.round) } : p)));
+      return savePeaks(getPeaks().map(p => (p.id === target.id
+        ? { ...p, points: pts.map(Math.round), ...(foot ? { foot } : {}) } : p)));
     }
     return this.#savePoints(target.marker, pts);
   }
@@ -501,7 +502,8 @@ export class AtlasMarkerLayer extends BaseLayer {
       if ( insert ) return;
       if ( pts.length / 2 <= target.min ) return ui.notifications.warn(t(target.closed ? "Notify.AreaTooFew" : "Notify.LineTooFew"));
       pts.splice(index * 2, 2);
-      return this.#saveTarget(target, pts);
+      // A peak's foot markings follow the removed point
+      return this.#saveTarget(target, pts, target.foot && footAfterRemove(target.foot, index));
     }
     if ( event.button !== 0 ) return;
 
@@ -510,7 +512,8 @@ export class AtlasMarkerLayer extends BaseLayer {
       const a = index - 1, b = index % n;
       pts.splice(index * 2, 0, (pts[a * 2] + pts[b * 2]) / 2, (pts[(a * 2) + 1] + pts[(b * 2) + 1]) / 2);
     }
-    this.#vertexDrag = { target, pts, index, insert, moved: false };
+    this.#vertexDrag = { target, pts, index, insert, moved: false,
+      foot: (insert && target.foot) ? footAfterInsert(target.foot, index) : null };
     // Fade the real shape while its preview is dragged
     if ( target.marker ) for ( const obj of this.#objectsOf(target.marker) ) obj.alpha *= 0.35;
     window.addEventListener("pointermove", this.#onVertexMove);
@@ -545,7 +548,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     // A plain click on a point, or dropping it where it was, changes nothing and triggers
     // no scene update, so restore the shape and handles here
     if ( unchanged ) return peak ? this.#drawHandles() : this.refreshMarkers();
-    await this.#saveTarget(peak ? target : { ...target, marker: current }, pts);
+    await this.#saveTarget(peak ? target : { ...target, marker: current }, pts, drag.foot);
   };
 
   #endVertexDrag() {
@@ -1067,6 +1070,12 @@ export class AtlasMarkerLayer extends BaseLayer {
     // Peak tool: a click into a peak selects it (and drags it); a click beside a selected
     // peak only deselects it; otherwise a new outline begins
     if ( (tool === "peak") && !this.#drawing ) {
+      // A click on an edge of the selected peak switches it between foot and crisp
+      const selected = this.#selectedPeakId && getPeaks().find(p => p.id === this.#selectedPeakId);
+      if ( selected ) {
+        const edge = edgeAt(selected.points, pos.x, pos.y, 8 / canvas.stage.scale.x);
+        if ( edge >= 0 ) return toggleFootEdge(selected, edge);
+      }
       const peak = this.peaks?.peakAt(pos.x, pos.y);
       if ( peak ) {
         if ( this.#selectedPeakId !== peak.id ) this.selectPeak(peak.id);

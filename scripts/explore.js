@@ -1,9 +1,9 @@
-import { setting, getFog } from "./common.js";
+import { getFog, getExploreRadius } from "./common.js";
 import { appendFogStrokes } from "./fog.js";
 
 /*
  * Exploring by moving: when a token owned by a player moves on a scene with cloud fog, the
- * clouds around its way drift away (radius from the "exploreRadius" setting, in grid squares).
+ * clouds around its way drift away (sight range set per scene, in grid squares).
  * Only the active GM writes, so each move is saved once.
  */
 
@@ -27,9 +27,9 @@ function isActiveGM() {
 
 /** Reveal along a way on the token's scene (only if that scene has cloud fog). */
 function reveal(doc, from, to) {
-  const radius = Number(setting("exploreRadius")) || 0;
-  if ( (radius <= 0) || !isActiveGM() || !explores(doc) ) return;
   const scene = doc.parent;
+  const radius = getExploreRadius(scene);
+  if ( (radius <= 0) || !isActiveGM() || !explores(doc) ) return;
   if ( !scene || !getFog(scene).enabled ) return;
   const r = Math.round(radius * (scene.grid?.size ?? 100));
   const pts = [Math.round(from.x), Math.round(from.y)];

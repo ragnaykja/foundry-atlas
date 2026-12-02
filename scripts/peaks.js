@@ -4,36 +4,111 @@ import { seededRandom, puffLook, getPuffTexture, makeBlur, bakeSoft, CLOUD_CAST 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
  * peak, and the matching piece of the map image is drawn again above the clouds: with a soft
- * edge, a shadow on the clouds and a collar of mist around its foot.
+ * edge, a shadow on the clouds and mist around its foot. Which edges are the foot is chosen per edge.
  * A peak only shows as far as clouds lie below it; on a clear map it would match the map
  * exactly anyway, and it must not hide tokens standing on the mountain.
  */
 
-/** Share of the outline's height (from the top) where the foot starts fading into the clouds. */
-const FOOT_START = 0.6;
 /** Shadow cast onto the clouds: offset/blur in grid squares, flattened and leaning away from the light. */
 const SHADOW = { alpha: 0.38, x: 0.45, y: 0.05, blur: 0.2, flatten: 0.6, lean: -1.1 };
 const MASK_MAX_SIZE = 1536;
 /** Softness of the summit and flank edge, in grid squares. */
 const EDGE_SOFT = 0.05;
 
-let footFade = null;
+/* -------------------------------------------- */
+/*  Foot edges                                  */
+/* -------------------------------------------- */
 
-/** Vertical ramp: transparent at the top, opaque at the bottom (erases the foot gradually). */
-function getFootFade() {
-  if ( footFade && !footFade.baseTexture?.destroyed ) return footFade;
-  const cnv = document.createElement("canvas");
-  cnv.width = 4;
-  cnv.height = 256;
-  const ctx = cnv.getContext("2d");
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, "rgba(255,255,255,0)");
-  g.addColorStop(0.55, "rgba(255,255,255,0.55)");
-  g.addColorStop(1, "rgba(255,255,255,1)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 4, 256);
-  footFade = PIXI.Texture.from(cnv);
-  return footFade;
+/**
+ * Which edges of a peak are its foot (edge i runs from point i to point i+1): there the
+ * mountain sinks into the clouds; all other edges (summit, ridges) stay crisp.
+ * Peaks without a choice yet use their lower edges.
+ * @returns {boolean[]}
+ */
+export function footEdges(peak) {
+  const pts = peak.points;
+  const n = pts.length / 2;
+  if ( Array.isArray(peak.foot) && (peak.foot.length === n) ) return peak.foot.map(Boolean);
+  const ys = pts.filter((_, i) => i % 2 === 1);
+  const top = Math.min(...ys), height = Math.max(...ys) - top;
+  const mids = Array.from({ length: n }, (_, i) => (pts[(i * 2) + 1] + pts[(((i + 1) % n) * 2) + 1]) / 2);
+  const flags = mids.map(y => y >= top + (height * 0.6));
+  if ( !flags.some(Boolean) ) flags[mids.indexOf(Math.max(...mids))] = true;
+  return flags;
+}
+
+/** Foot flags after inserting a point at `index` (the split edge's halves keep its flag). */
+export function footAfterInsert(foot, index) {
+  const out = [...foot];
+  out.splice(index, 0, foot[(index - 1 + foot.length) % foot.length]);
+  return out;
+}
+
+/** Foot flags after removing point `index` (the two merged edges: foot if either was). */
+export function footAfterRemove(foot, index) {
+  const n = foot.length;
+  const prev = (index - 1 + n) % n;
+  const out = [...foot];
+  out[prev] = foot[prev] || foot[index];
+  out.splice(index, 1);
+  return out;
+}
+
+/** The edge of an outline near a scene point (within `tolerance`), or -1. */
+export function edgeAt(pts, x, y, tolerance) {
+  const n = pts.length / 2;
+  let best = -1, bestD = tolerance;
+  for ( let i = 0; i < n; i++ ) {
+    const j = (i + 1) % n;
+    const x0 = pts[i * 2], y0 = pts[(i * 2) + 1], dx = pts[j * 2] - x0, dy = pts[(j * 2) + 1] - y0;
+    const len2 = (dx * dx) + (dy * dy);
+    const f = len2 ? Math.max(0, Math.min(1, (((x - x0) * dx) + ((y - y0) * dy)) / len2)) : 0;
+    const d = Math.hypot(x - (x0 + (f * dx)), y - (y0 + (f * dy)));
+    if ( d <= bestD ) {
+      best = i;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Switch one edge of a peak between foot and crisp. */
+export function toggleFootEdge(peak, index) {
+  const foot = footEdges(peak);
+  foot[index] = !foot[index];
+  return savePeaks(getPeaks().map(p => (p.id === peak.id ? { ...p, foot } : p)));
+}
+
+function insidePolygon(x, y, pts) {
+  let inside = false;
+  for ( let i = 0, j = (pts.length / 2) - 1; i < pts.length / 2; j = i++ ) {
+    const xi = pts[i * 2], yi = pts[(i * 2) + 1], xj = pts[j * 2], yj = pts[(j * 2) + 1];
+    if ( ((yi > y) !== (yj > y)) && (x < ((((xj - xi) * (y - yi)) / (yj - yi)) + xi)) ) inside = !inside;
+  }
+  return inside;
+}
+
+/** The foot edges as segments with their inward normal. */
+function footSegments(peak) {
+  const pts = peak.points;
+  const n = pts.length / 2;
+  const foot = footEdges(peak);
+  const out = [];
+  for ( let i = 0; i < n; i++ ) {
+    if ( !foot[i] ) continue;
+    const j = (i + 1) % n;
+    const x0 = pts[i * 2], y0 = pts[(i * 2) + 1], x1 = pts[j * 2], y1 = pts[(j * 2) + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if ( !len ) continue;
+    let nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if ( !insidePolygon(mx + (nx * 2), my + (ny * 2), pts) ) {
+      nx = -nx;
+      ny = -ny;
+    }
+    out.push({ x0, y0, x1, y1, len, nx, ny, mx, my });
+  }
+  return out;
 }
 
 export class CloudPeaks {
@@ -115,29 +190,33 @@ export class CloudPeaks {
     // A slight blur takes the hard pixel step off the edge without blurring the summit away
     const edge = makeBlur(grid * EDGE_SOFT * k);
     if ( edge ) outline.filters = [edge];
+    // The foot edges are eaten away by cloud shapes, densest right at the edge and thinning
+    // towards the inside, so the mountain sinks unevenly into the clouds there
     const rnd = seededRandom(`peak-${peak.id}`);
     const R = grid * 0.4;
-    const footTop = top + (height * FOOT_START);
-    const left = Math.min(...xs), right = Math.max(...xs);
-    for ( let y = footTop; y <= bottom + R; y += R * 0.45 ) {
-      const depth = Math.min(1, (y - footTop) / Math.max(1, bottom - footTop));
-      for ( let x = left - R; x <= right + R; x += R * (0.5 + (rnd() * 0.5)) ) {
-        if ( rnd() > (0.35 + (depth * 0.65)) ) continue;
-        const e = stage.addChild(new PIXI.Sprite(getPuffTexture(Math.floor(rnd() * 6))));
-        e.anchor.set(0.5);
-        e.position.set(x + ((rnd() - 0.5) * R), y + ((rnd() - 0.5) * R * 0.6));
-        e.width = R * (1.4 + (rnd() * 1.4));
-        e.height = e.width * (0.6 + (rnd() * 0.3));
-        e.alpha = 0.25 + (depth * 0.75);
-        e.blendMode = PIXI.BLEND_MODES.ERASE;
+    const size = Math.min(Math.max(...xs) - Math.min(...xs), height);
+    const depth = Math.max(grid * 0.6, Math.min(grid * 2, size * 0.4));
+    const feet = footSegments(peak);
+    for ( const f of feet ) {
+      for ( let d = -R * 0.5; d <= depth; d += R * 0.45 ) {
+        const strength = 1 - Math.max(0, d / depth);
+        for ( let a = -R * 0.5; a <= f.len + (R * 0.5); a += R * (0.5 + (rnd() * 0.5)) ) {
+          if ( (d > 0) && (rnd() > (0.35 + (strength * 0.65))) ) continue;
+          const along = a / f.len;
+          const e = stage.addChild(new PIXI.Sprite(getPuffTexture(Math.floor(rnd() * 6))));
+          e.anchor.set(0.5);
+          e.position.set(
+            f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.6),
+            f.y0 + ((f.y1 - f.y0) * along) + (f.ny * d) + ((rnd() - 0.5) * R * 0.6)
+          );
+          e.width = R * (1.4 + (rnd() * 1.4));
+          e.height = e.width * (0.6 + (rnd() * 0.3));
+          e.rotation = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
+          e.alpha = d <= 0 ? 1 : 0.25 + (strength * 0.75);
+          e.blendMode = PIXI.BLEND_MODES.ERASE;
+        }
       }
     }
-    // Below the outline nothing remains
-    const fade = stage.addChild(new PIXI.Sprite(getFootFade()));
-    fade.blendMode = PIXI.BLEND_MODES.ERASE;
-    fade.position.set(box.x, top + (height * 0.85));
-    fade.width = box.width;
-    fade.height = (bottom - (top + (height * 0.85))) + pad;
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
     const mask = container.addChild(new PIXI.Sprite(rt));
@@ -153,9 +232,11 @@ export class CloudPeaks {
     shape.scale.set(1 / k);
     const baked = bakeSoft(shape, box, grid * SHADOW.blur, 384);
     const shadow = container.addChildAt(baked.sprite, 0);
-    const footX = (left + right) / 2;
-    shadow.pivot.set((footX - baked.box.x) * baked.k, (bottom - baked.box.y) * baked.k);
-    shadow.position.set(footX + (grid * SHADOW.x), bottom - (height * 0.3) + (grid * SHADOW.y));
+    // Anchored at the foot (the middle of the foot edges)
+    const footX = feet.length ? feet.reduce((sum, f) => sum + f.mx, 0) / feet.length : (Math.min(...xs) + Math.max(...xs)) / 2;
+    const footY = feet.length ? feet.reduce((sum, f) => sum + f.my, 0) / feet.length : bottom;
+    shadow.pivot.set((footX - baked.box.x) * baked.k, (footY - baked.box.y) * baked.k);
+    shadow.position.set(footX + (grid * SHADOW.x), footY - (height * 0.3) + (grid * SHADOW.y));
     shadow.scale.set(1 / baked.k, (1 / baked.k) * SHADOW.flatten);
     shadow.skew.x = SHADOW.lean;
     shadow.tint = CLOUD_CAST.color;
@@ -174,19 +255,23 @@ export class CloudPeaks {
       s.tint = look.tint;
       s.alpha = alpha;
     };
-    const across = Math.max(2, Math.round((right - left) / (R * 1.1)));
-    for ( let i = 0; i <= across; i++ ) {
-      if ( rnd() < 0.3 ) continue;
-      const x = left + (((right - left) * i) / across) + ((rnd() - 0.5) * R);
-      const y = top + (height * (0.82 + (rnd() * 0.2)));
-      wisp(x, y, R * 2 * (0.7 + (rnd() * 0.8)), 0.45 + (rnd() * 0.4));
+    // Mist along the foot edges, plus a few wisps a little further up the mountain
+    for ( const f of feet ) {
+      for ( let a = rnd() * R; a < f.len; a += R * (0.8 + (rnd() * 0.6)) ) {
+        if ( rnd() < 0.3 ) continue;
+        const d = (rnd() - 0.2) * depth * 0.5;
+        wisp(f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d),
+          R * 2 * (0.7 + (rnd() * 0.8)), 0.45 + (rnd() * 0.4));
+      }
     }
-    const climbers = 2 + Math.floor(rnd() * 2);
-    for ( let i = 0; i < climbers; i++ ) {
-      const y = top + (height * (0.45 + (rnd() * 0.3)));
-      const side = rnd() < 0.5 ? left : right;
-      const x = side + ((footX - side) * (0.15 + (rnd() * 0.35)));
-      wisp(x, y, R * 2 * (0.4 + (rnd() * 0.4)), 0.25 + (rnd() * 0.3));
+    if ( feet.length ) {
+      const climbers = 2 + Math.floor(rnd() * 2);
+      for ( let i = 0; i < climbers; i++ ) {
+        const f = feet[Math.floor(rnd() * feet.length)];
+        const a = rnd() * f.len, d = depth * (0.8 + (rnd() * 0.6));
+        const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
+        if ( insidePolygon(x, y, pts) ) wisp(x, y, R * 2 * (0.4 + (rnd() * 0.4)), 0.25 + (rnd() * 0.3));
+      }
     }
 
     this.root.addChild(container);
@@ -253,9 +338,17 @@ export class CloudPeaks {
     g.clear();
     if ( !show ) return;
     const scale = canvas.stage.scale.x;
-    for ( const p of this.peaks.size ? [...this.peaks.values()].map(p => p.points) : getPeaks().map(p => p.points) ) {
-      g.lineStyle(2 / scale, 0x000000, 0.5).drawPolygon(p);
-      g.lineStyle(1 / scale, 0xFFE08A, 1).drawPolygon(p);
+    // Foot edges light blue and thick (they sink into the clouds), crisp edges thin gold
+    for ( const peak of getPeaks() ) {
+      const pts = peak.points;
+      const n = pts.length / 2;
+      const foot = footEdges(peak);
+      for ( let i = 0; i < n; i++ ) {
+        const j = (i + 1) % n;
+        const [x0, y0, x1, y1] = [pts[i * 2], pts[(i * 2) + 1], pts[j * 2], pts[(j * 2) + 1]];
+        g.lineStyle((foot[i] ? 5 : 3) / scale, 0x000000, 0.45).moveTo(x0, y0).lineTo(x1, y1);
+        g.lineStyle((foot[i] ? 3 : 1.5) / scale, foot[i] ? 0x8FD8FF : 0xFFE08A, 1).moveTo(x0, y0).lineTo(x1, y1);
+      }
     }
   }
 

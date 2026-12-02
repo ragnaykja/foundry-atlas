@@ -282,6 +282,20 @@ export function saveFog(fog, scene = canvas.scene) {
   return scene.update({ [`flags.${MODULE_ID}.fog`]: { enabled: !!fog.enabled, initial: fog.initial, strokes: fog.strokes } });
 }
 
+/**
+ * Sight range of exploring tokens on a scene, in grid squares (0 = off). Stored per scene,
+ * because a hex map and a region map need very different ranges.
+ */
+export function getExploreRadius(scene = canvas.scene) {
+  const r = Number(scene?.getFlag(MODULE_ID, "exploreRadius"));
+  return Number.isFinite(r) && (r > 0) ? r : 0;
+}
+
+export function setExploreRadius(radius, scene = canvas.scene) {
+  const r = Math.max(0, Math.min(50, Number(radius) || 0));
+  return scene.update({ [`flags.${MODULE_ID}.exploreRadius`]: r });
+}
+
 /** Peaks rising out of the clouds: outlines of map pieces drawn above the clouds. */
 export function getPeaks(scene = canvas.scene) {
   const peaks = scene?.getFlag(MODULE_ID, "peaks");

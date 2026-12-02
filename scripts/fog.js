@@ -1,4 +1,4 @@
-import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME } from "./common.js";
+import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME, getExploreRadius, setExploreRadius } from "./common.js";
 import { getBrushTexture, cloudLayout, puffLook, cloudBaseColor, CLOUD_CAST } from "./draw.js";
 
 /*
@@ -809,6 +809,22 @@ export function clearAll() {
   return saveFog({ enabled: false, initial: "full", strokes: [] });
 }
 
+/** Input for this scene's exploring sight range (saved as soon as it changes). */
+function exploreFieldHTML() {
+  return `<div class="form-group atlas-explore">
+    <label>${t("Explore.Radius")}</label>
+    <div class="form-fields">
+      <input type="number" name="exploreRadius" min="0" max="50" step="0.5" value="${getExploreRadius()}">
+    </div>
+    <p class="hint">${t("Explore.Hint")}</p>
+  </div>`;
+}
+
+function activateExploreField(root) {
+  const input = root?.querySelector("[name=exploreRadius]");
+  input?.addEventListener("change", () => setExploreRadius(input.value));
+}
+
 /** GM dialog: cover the whole scene, or let all clouds drift away. */
 export async function showFogDialog() {
   const fog = getFog();
@@ -816,7 +832,9 @@ export async function showFogDialog() {
     window: { title: t("Fog.Title"), icon: "fa-solid fa-cloud-sun" },
     classes: ["atlas-markers-fog"],
     position: { width: 420 },
-    content: `<p>${t(fog.enabled ? "Fog.StatusOn" : "Fog.StatusOff")}</p><p class="hint">${t("Fog.Help")}</p>`,
+    content: `<p>${t(fog.enabled ? "Fog.StatusOn" : "Fog.StatusOff")}</p><p class="hint">${t("Fog.Help")}</p>
+      ${exploreFieldHTML()}`,
+    render: (event, arg) => activateExploreField(arg instanceof HTMLElement ? arg : arg?.element),
     buttons: [
       { action: "cover", label: t("Fog.CoverAll"), icon: "fa-solid fa-cloud", default: !fog.enabled },
       { action: "clear", label: t("Fog.ClearAll"), icon: "fa-solid fa-wind", default: fog.enabled },
@@ -908,6 +926,7 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
         <output class="atlas-brush-size-value">${FogBrushPanel.#sizeLabel()}</output>
       </label>
       <p class="hint">${t("Brush.Keys")}</p>
+      ${exploreFieldHTML()}
       <div class="atlas-brush-buttons">
         <button type="button" data-action="undo"><i class="fa-solid fa-rotate-left"></i> ${t("Brush.Undo")}</button>
         <button type="button" data-action="cover"><i class="fa-solid fa-cloud"></i> ${t("Fog.CoverAll")}</button>
@@ -920,6 +939,7 @@ export class FogBrushPanel extends foundry.applications.api.ApplicationV2 {
     content.replaceChildren(result);
     const size = result.querySelector("[name=size]");
     size.addEventListener("input", () => setBrushRadius((Number(size.value) * gridSize()) / 2));
+    activateExploreField(result);
   }
 
   static async #onCover() {
