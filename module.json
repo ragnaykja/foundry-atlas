@@ -1,6 +1,6 @@
 {
   "id": "atlas-markers",
-  "title": "Atlas Markers",
+  "title": "Wayfinder's Atlas",
   "description": "Markiere Orte, Gebiete, Routen und Beschriftungen auf Regionskarten – mit Entdeckungsstatus, Wolkennebel zum Aufdecken, Gipfeln über den Wolken und Erkunden durch Token-Bewegung.",
   "version": "0.6.26",
   "compatibility": {
@@ -13,9 +13,9 @@
       "url": "https://github.com/ragnaykja"
     }
   ],
-  "url": "https://github.com/ragnaykja/foundry-atlas",
-  "manifest": "https://github.com/ragnaykja/foundry-atlas/releases/latest/download/module.json",
-  "download": "https://github.com/ragnaykja/foundry-atlas/releases/download/v0.6.26/module.zip",
+  "url": "https://github.com/ragnaykja/foundry-wayfinders-atlas",
+  "manifest": "https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/latest/download/module.json",
+  "download": "https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/download/v0.6.26/module.zip",
   "esmodules": [
     "scripts/main.js"
   ],

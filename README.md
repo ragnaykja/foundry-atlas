@@ -1,4 +1,4 @@
-# Atlas Markers
+# Wayfinder's Atlas
 
 Ein Foundry-VTT-Modul für Regions- und Weltkarten. Die Spielleitung markiert Orte, Gebiete, Routen und Beschriftungen, entscheidet, was die Gruppe schon weiß, und legt eine Wolkendecke über alles, was noch unentdeckt ist. Beim Erkunden ziehen die Wolken ab, markante Gipfel ragen schon vorher aus ihnen heraus.
 
@@ -196,14 +196,18 @@ Gipfel brauchen ein Hintergrundbild der Szene.
 In Foundry unter *Add-on-Module → Modul installieren* diese Manifest-URL einfügen:
 
 ```
-https://github.com/ragnaykja/foundry-atlas/releases/latest/download/module.json
+https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/latest/download/module.json
 ```
 
 Für die Entwicklung den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
 
 ```bash
-ln -s /pfad/zu/foundry-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/atlas-markers"
+ln -s /pfad/zu/foundry-wayfinders-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/atlas-markers"
 ```
+
+## Hinweis zur Umbenennung
+
+Das Modul hieß früher *Atlas Markers*, das Repository `foundry-atlas`. Die Modul-ID ist weiterhin `atlas-markers`: Alle gespeicherten Marker, Wolken und Einstellungen bleiben erhalten, und bestehende Installationen bekommen Updates wie gewohnt (GitHub leitet die alte Manifest-URL weiter).
 
 ## Kompatibilität
 

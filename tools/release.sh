@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Release script for Atlas Markers.
+# Release script for Wayfinder's Atlas (module id: atlas-markers).
 #
 #   tools/release.sh patch|minor|major|X.Y.Z [-n "Release notes"] [--dry-run]
 #
@@ -14,7 +14,7 @@
 #
 set -euo pipefail
 
-REPO="ragnaykja/foundry-atlas"
+REPO="ragnaykja/foundry-wayfinders-atlas"
 NOREPLY="125876369+ragnaykja@users.noreply.github.com"
 AUTHOR_NAME="Ragnaykja"
 # Files and folders that go into module.zip (missing ones are skipped)
