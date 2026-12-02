@@ -221,8 +221,8 @@ export class CloudPeaks {
     mask.scale.set(1 / k);
     piece.mask = mask;
 
-    // Haze: the lower flanks turn milky towards the clouds (aerial perspective), which makes
-    // the mountain read as rising out of the deck rather than cut out and pasted on
+    // Haze: a thin veil right at the foot softens the cut into the clouds, so the mountain
+    // reads as rising out of the deck rather than cut out and pasted on
     if ( feet.length ) container.addChild(this.#haze(feet, depth, box, k, rt));
 
 
@@ -301,8 +301,8 @@ export class CloudPeaks {
   }
 
   /**
-   * A cloud-colored veil over the lower part of a peak, densest at the foot edges and limited to
-   * the visible mountain. Rendered once into its own texture.
+   * A thin cloud-colored veil right above the foot edges that softens the cut into the clouds,
+   * limited to the visible mountain. Rendered once into its own texture.
    */
   #haze(feet, depth, box, k, maskRT) {
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
@@ -310,7 +310,9 @@ export class CloudPeaks {
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
     for ( const f of feet ) {
-      const w = footDepth(f, depth) * 1.5;
+      // Only softens the cut at the foot: about as high as the fade, and on steep edges
+      // narrower still (level edge ≈ 0.8 of the fade, vertical ≈ a sixth)
+      const w = footDepth(f, depth) * 0.8 * (0.5 + (0.5 * footWeight(f)));
       const stroke = stage.addChild(new PIXI.Graphics());
       stroke.lineStyle({ width: w * 1.2, color: 0xFFFFFF, alpha: 1, cap: PIXI.LINE_CAP?.ROUND ?? "round" });
       stroke.moveTo(f.x0, f.y0).lineTo(f.x1, f.y1);
