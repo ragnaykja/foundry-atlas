@@ -196,9 +196,11 @@ export class CloudPeaks {
 
     const feet = footSegments(peak);
     const rnd = seededRandom(`peak-${peak.id}`);
-    const R = grid * 0.4;
+    // Sized by the peak itself, not the grid: small peaks get a low collar of small clouds
+    const size = Math.min(width, height);
+    const R = Math.max(grid * 0.06, Math.min(grid * 0.35, size * 0.09));
     // How far the clouds climb up the mountain, from its foot
-    const depth = Math.max(grid * 0.35, Math.min(grid * 1.4, Math.min(width, height) * 0.3));
+    const depth = Math.max(grid * 0.12, Math.min(grid * 1.2, size * 0.2));
 
     // Shadow on the clouds: the peak's shape, a little towards the lower right (light from the
     // upper left), soft - it stays attached to the mountain (blurred once into a texture)
@@ -216,13 +218,13 @@ export class CloudPeaks {
     // out with an uneven, cloudy border further up.
     if ( feet.length ) container.addChild(this.#collar(feet, box, depth, R, grid, rnd));
 
-    // A few loose flakes along the collar's upper border
+    // Flakes like the deck's over the collar (so it has the same texture), sparser near its top
     for ( const f of feet ) {
-      for ( let a = rnd() * R; a < f.len; a += R * (0.9 + (rnd() * 0.8)) ) {
-        if ( rnd() < 0.4 ) continue;
-        const d = depth * (0.55 + (rnd() * 0.5));
+      for ( let a = rnd() * R; a < f.len; a += R * (0.7 + (rnd() * 0.6)) ) {
+        if ( rnd() < 0.25 ) continue;
+        const d = depth * (rnd() * 0.8);
         const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
-        const p = { x, y, rnd: rnd(), size: R * 2 * (0.6 + (rnd() * 0.6)), stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
+        const p = { x, y, rnd: rnd(), size: R * (1.2 + (rnd() * 0.8)), stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
         const look = puffLook(p, grid);
         const w = container.addChild(new PIXI.Sprite(look.texture));
         w.anchor.set(0.5);
@@ -251,22 +253,26 @@ export class CloudPeaks {
     stage.position.set(-box.x * k, -box.y * k);
     for ( const f of feet ) {
       const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
-      for ( let d = -R; d <= depth; d += R * 0.35 ) {
-        const t = Math.max(0, d / depth); // 0 at the edge, 1 at the top of the collar
+      // Stamps reach about one R beyond their center, so they stay within the collar height
+      const top = Math.max(0, depth - R);
+      for ( let d = -R * 0.6; d <= top; d += R * 0.35 ) {
+        const t = top ? Math.max(0, d / top) : 0; // 0 at the edge, 1 at the top of the collar
+        // Below the edge the collar only fades into the deck, so it never shows as a band
+        const outside = d < 0 ? 1 + (d / (R * 0.6)) : 1;
         for ( let a = -R; a <= f.len + R; a += R * (0.45 + (rnd() * 0.35)) ) {
           if ( (t > 0.3) && (rnd() < t * 0.75) ) continue; // ragged upper border
           const along = a / f.len;
-          const solid = t < 0.35;
+          const solid = (d >= 0) && (t < 0.35);
           const e = stage.addChild(new PIXI.Sprite(solid ? getBrushTexture() : getPuffTexture(Math.floor(rnd() * 6))));
           e.anchor.set(0.5);
           e.position.set(
             f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.5),
             f.y0 + ((f.y1 - f.y0) * along) + (f.ny * d) + ((rnd() - 0.5) * R * 0.5)
           );
-          e.width = R * (1.5 + (rnd() * 1.2));
+          e.width = R * (1.4 + (rnd() * 0.6));
           e.height = e.width * (0.65 + (rnd() * 0.3));
           e.rotation = angle;
-          e.alpha = solid ? 1 : Math.pow(1 - t, 1.2) * (0.7 + (rnd() * 0.3));
+          e.alpha = solid ? 1 : outside * Math.pow(1 - t, 1.2) * (0.7 + (rnd() * 0.3));
         }
       }
     }
