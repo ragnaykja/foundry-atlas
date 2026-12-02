@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getFog, saveFog, LAYER_NAME, getExploreRadius, setExploreRadius } from "./common.js";
-import { getBrushTexture, cloudLayout, puffLook, cloudBaseColor, CLOUD_CAST } from "./draw.js";
+import { getBrushTexture, cloudLayout, puffLook, getCloudNoise, cloudNoiseScale, CLOUD_CAST } from "./draw.js";
 
 /*
  * Cloud fog: a cloud cover over the whole scene, made of single cloud puffs like the cloud
@@ -287,7 +287,13 @@ export class CloudFog {
     // Opaque base: the brush texture itself, tinted (no mask pass needed)
     this.mask = this.#makeMask(box, k);
     const base = this.mask.sprite;
-    base.tint = cloudBaseColor();
+    // The cloud noise colors whatever the brush strokes leave covered
+    const scale = cloudNoiseScale(this.grid);
+    const deck = this.mask.stage.addChild(new PIXI.TilingSprite(getCloudNoise().texture, box.width, box.height));
+    deck.position.set(box.x, box.y);
+    deck.tileScale.set(scale);
+    deck.tilePosition.set(-box.x, -box.y);
+    deck.blendMode = PIXI.BLEND_MODES.SRC_ATOP ?? PIXI.BLEND_MODES.NORMAL;
     cover.addChild(base);
     this.base = base;
     cover.base = base; // the layer fades the cast shadow with the base

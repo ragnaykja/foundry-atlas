@@ -425,53 +425,27 @@ export function getPuffTexture(variant = 0) {
 }
 
 function makePuffTexture(index) {
-  const rnd = seededRandom(`atlas-puff-${index}`);
-  const size = 192, c = size / 2;
+  // Soft flakes: a few overlapping, evenly bright blobs with a slightly irregular outline.
+  // No lit rim, so thousands of them never read as bubbles; light and shade come from the
+  // cloud noise underneath and the flakes' tint.
+  const rnd = seededRandom(`atlas-flake-${index}`);
+  const size = 128, c = size / 2;
   const cnv = document.createElement("canvas");
   cnv.width = cnv.height = size;
   const ctx = cnv.getContext("2d");
-
-  // A few large, soft lumps: an irregular outline without a bubbly inside. Each lump is lit
-  // from the upper left (the same light that casts the cloud shadows to the lower right).
-  const lumps = 5 + Math.floor(rnd() * 3);
-  const shapes = [];
-  for ( let i = 0; i < lumps; i++ ) {
+  const blobs = 4 + Math.floor(rnd() * 3);
+  for ( let i = 0; i < blobs; i++ ) {
     const angle = rnd() * Math.PI * 2;
-    const dist = Math.sqrt(rnd()) * size * 0.17;
-    shapes.push({
-      x: c + (Math.cos(angle) * dist),
-      y: c + (Math.sin(angle) * dist * 0.75),
-      r: size * (0.2 + (rnd() * 0.12))
-    });
-  }
-  // Lower lumps first, so the upper ones (catching the light) sit in front
-  shapes.sort((a, b) => b.y - a.y);
-  for ( const { x, y, r } of shapes ) {
-    const g = ctx.createRadialGradient(x - (r * 0.32), y - (r * 0.38), 0, x, y, r);
-    g.addColorStop(0, "rgba(255,255,255,0.95)");
-    g.addColorStop(0.45, "rgba(244,246,249,0.8)");
-    g.addColorStop(0.8, "rgba(222,227,235,0.35)");
-    g.addColorStop(1, "rgba(210,216,226,0)");
+    const dist = rnd() * size * 0.15;
+    const x = c + (Math.cos(angle) * dist), y = c + (Math.sin(angle) * dist * 0.8);
+    const r = size * (0.24 + (rnd() * 0.12));
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.6)");
+    g.addColorStop(0.5, "rgba(255,255,255,0.34)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
-
-  // Shaded side towards the lower right
-  ctx.globalCompositeOperation = "source-atop";
-  const shade = ctx.createLinearGradient(size * 0.25, size * 0.2, size * 0.85, size * 0.9);
-  shade.addColorStop(0, "rgba(120,130,150,0)");
-  shade.addColorStop(0.6, "rgba(120,130,150,0.08)");
-  shade.addColorStop(1, "rgba(110,120,142,0.28)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, size, size);
-
-  // Fade out towards the edge so puffs never show a hard border
-  ctx.globalCompositeOperation = "destination-in";
-  const edge = ctx.createRadialGradient(c, c, size * 0.25, c, c, size / 2);
-  edge.addColorStop(0, "rgba(0,0,0,1)");
-  edge.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = edge;
-  ctx.fillRect(0, 0, size, size);
   return PIXI.Texture.from(cnv);
 }
 
@@ -495,6 +469,7 @@ export function cloudBaseColor() {
  * @param {number[]|null} mapRGB  Average color of the map, or null for neutral clouds
  */
 export function setCloudPalette(mapRGB) {
+  noise = null; // regenerated in the new colors
   if ( !mapRGB ) {
     palette = NEUTRAL_PALETTE;
     return;
@@ -584,16 +559,93 @@ export function makeBlur(strength) {
   return blur;
 }
 
+/* -------------------------------------------- */
+/*  Cloud noise                                 */
+/* -------------------------------------------- */
+
+const NOISE_SIZE = 256;
+/** One noise tile spans this many grid squares. */
+const NOISE_TILE = 14;
+let noise = null;
+
 /**
- * Smooth brightness field over the map (0 = grey valley, 1 = bright cloud top), so bright and
- * grey parts form large connected masses instead of random speckles.
+ * Tileable cloud texture: several octaves of smooth noise, lit from the upper left (bright
+ * billow tops, shaded lower-right slopes), in the cloud palette. Generated once per palette.
+ * Fills the inside of every cloud cover, so it reads as one cloud deck instead of single puffs.
+ * @returns {{texture: PIXI.Texture, field: Float32Array}}
  */
-export function cloudShade(x, y, grid = 100) {
-  const f = 1 / (grid * 6);
-  const n = (0.5 * Math.sin((x * f) + 1.3) * Math.sin((y * f * 1.2) + 0.4))
-    + (0.3 * Math.sin(((x + y) * f * 1.9) + 2.1))
-    + (0.2 * Math.sin(((x - (y * 0.6)) * f * 3.7) + 5.2));
-  return Math.max(0, Math.min(1, 0.55 + (n * 1.3)));
+export function getCloudNoise() {
+  if ( noise && !noise.texture.baseTexture?.destroyed ) return noise;
+  const size = NOISE_SIZE;
+  const rnd = seededRandom("atlas-cloud-noise");
+  const octaves = [[3, 0.55], [6, 0.28], [12, 0.12], [24, 0.05]];
+  const lattices = octaves.map(([n]) => Float32Array.from({ length: n * n }, () => rnd()));
+  const smooth = t => t * t * (3 - (2 * t));
+  const height = new Float32Array(size * size);
+  for ( let y = 0; y < size; y++ ) {
+    for ( let x = 0; x < size; x++ ) {
+      let v = 0;
+      octaves.forEach(([n, amp], o) => {
+        const L = lattices[o];
+        const fx = (x / size) * n, fy = (y / size) * n;
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const tx = smooth(fx - x0), ty = smooth(fy - y0);
+        const at = (i, j) => L[((((j % n) + n) % n) * n) + (((i % n) + n) % n)];
+        const a = at(x0, y0) + ((at(x0 + 1, y0) - at(x0, y0)) * tx);
+        const b = at(x0, y0 + 1) + ((at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx);
+        v += (a + ((b - a) * ty)) * amp;
+      });
+      height[(y * size) + x] = v;
+    }
+  }
+  const h = (x, y) => height[((((y % size) + size) % size) * size) + (((x % size) + size) % size)];
+  const field = new Float32Array(size * size);
+  const cnv = document.createElement("canvas");
+  cnv.width = cnv.height = size;
+  const ctx = cnv.getContext("2d");
+  const img = ctx.createImageData(size, size);
+  for ( let y = 0; y < size; y++ ) {
+    for ( let x = 0; x < size; x++ ) {
+      const v = h(x, y);
+      const slope = v - h(x + 4, y + 4); // facing the light in the upper left
+      const b = Math.pow(Math.max(0, Math.min(1, 0.52 + ((v - 0.5) * 1.5) + (slope * 4))), 0.85);
+      const i = (y * size) + x;
+      field[i] = b;
+      for ( let k = 0; k < 3; k++ ) img.data[(i * 4) + k] = palette.dark[k] + ((palette.light[k] - palette.dark[k]) * b);
+      img.data[(i * 4) + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const texture = PIXI.Texture.from(cnv);
+  if ( PIXI.WRAP_MODES ) texture.baseTexture.wrapMode = PIXI.WRAP_MODES.REPEAT;
+  noise = { texture, field };
+  return noise;
+}
+
+/** Scale of the noise texture in a scene with this grid size. */
+export function cloudNoiseScale(grid = 100) {
+  return (grid * NOISE_TILE) / NOISE_SIZE;
+}
+
+/** Brightness of the cloud noise at a scene point (0 = shaded valley, 1 = lit top). */
+export function cloudNoiseAt(x, y, grid = 100) {
+  const { field } = getCloudNoise();
+  const tile = grid * NOISE_TILE;
+  const px = Math.floor((((x / tile) % 1) + 1) % 1 * NOISE_SIZE);
+  const py = Math.floor((((y / tile) % 1) + 1) % 1 * NOISE_SIZE);
+  return field[(py * NOISE_SIZE) + px];
+}
+
+/**
+ * A polygon filled with the cloud noise, aligned to the scene (so neighbouring covers match).
+ * @param {PIXI.Graphics} g
+ */
+export function fillWithCloudNoise(g, points, grid = 100) {
+  const scale = cloudNoiseScale(grid);
+  const matrix = new PIXI.Matrix().scale(scale, scale);
+  if ( typeof g.beginTextureFill === "function" ) g.beginTextureFill({ texture: getCloudNoise().texture, matrix });
+  else g.beginFill(cloudBaseColor(), 1);
+  return g.drawPolygon(points).endFill();
 }
 
 /**
@@ -602,10 +654,10 @@ export function cloudShade(x, y, grid = 100) {
  */
 export function puffLook(p, grid = 100) {
   const variant = Math.floor((p.rnd * 9973) % PUFF_VARIANTS);
-  const jitter = (((p.rnd * 7919) % 1) - 0.5) * 0.3;
-  const shade = Math.max(0, Math.min(1, cloudShade(p.x, p.y, grid) + jitter));
+  const jitter = (((p.rnd * 7919) % 1) - 0.5) * 0.2;
+  const shade = Math.max(0, Math.min(1, cloudNoiseAt(p.x, p.y, grid) + jitter));
   const mix = i => Math.round(palette.dark[i] + ((palette.light[i] - palette.dark[i]) * shade));
-  return { texture: getPuffTexture(variant), tint: (mix(0) << 16) | (mix(1) << 8) | mix(2), alpha: 1 };
+  return { texture: getPuffTexture(variant), tint: (mix(0) << 16) | (mix(1) << 8) | mix(2), alpha: 0.8 };
 }
 
 let brushTexture = null;
@@ -739,7 +791,7 @@ export function buildClouds(points, level, { grid = 100, seed = "", maxPuffs } =
 
   // Opaque base so nothing shows through between the puffs
   const base = c.addChild(new PIXI.Graphics());
-  base.beginFill(cloudBaseColor(), 1).drawPolygon(points).endFill();
+  fillWithCloudNoise(base, points, grid);
 
   const sprites = [];
   for ( const p of puffs ) {

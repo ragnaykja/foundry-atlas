@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
-import { seededRandom, puffLook, getPuffTexture, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
+import { seededRandom, puffLook, getPuffTexture, getBrushTexture, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
@@ -203,7 +203,8 @@ export class CloudPeaks {
         for ( let a = -R * 0.5; a <= f.len + (R * 0.5); a += R * (0.5 + (rnd() * 0.5)) ) {
           if ( (d > 0) && (rnd() > (0.35 + (strength * 0.65))) ) continue;
           const along = a / f.len;
-          const e = stage.addChild(new PIXI.Sprite(getPuffTexture(Math.floor(rnd() * 6))));
+          // Right at the edge a solid brush, further in soft cloud flakes
+          const e = stage.addChild(new PIXI.Sprite(d <= 0 ? getBrushTexture() : getPuffTexture(Math.floor(rnd() * 6))));
           e.anchor.set(0.5);
           e.position.set(
             f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.6),
