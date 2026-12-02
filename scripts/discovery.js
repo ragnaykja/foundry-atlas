@@ -1,5 +1,5 @@
 import {
-  MODULE_ID, LAYER_NAME, SOCKET, t, setting, escapeHTML,
+  MODULE_ID, LEGACY_ID, LAYER_NAME, SOCKET, t, setting, escapeHTML,
   STATE_RANK, STATE_ICONS, TYPE_ICONS, stateOf, playerName, anchorOf, ensureRumorOffset, saveMarker, getFog, excerpt
 } from "./common.js";
 import { appendFogStrokes } from "./fog.js";
@@ -136,7 +136,8 @@ function postRevealChat(payload, marker) {
 
 /** The chat card's button pans to the place and pings it. */
 export function enhanceRevealChat(message, html) {
-  const flags = message.flags?.[MODULE_ID];
+  // Cards posted before the rename carry the old module id
+  const flags = message.flags?.[MODULE_ID] ?? message.flags?.[LEGACY_ID];
   if ( !flags ) return;
   const root = html instanceof HTMLElement ? html : html[0];
   const card = root?.querySelector(".atlas-chat-reveal");

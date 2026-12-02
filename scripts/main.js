@@ -5,6 +5,7 @@ import { handleReveal, enhanceRevealChat } from "./discovery.js";
 import { handleNoteRequest } from "./notes.js";
 import { showFogDialog } from "./fog.js";
 import { initExploration } from "./explore.js";
+import { registerMigrationSettings, migrateLegacy } from "./migration.js";
 
 const refreshVisibility = () => {
   canvas?.[LAYER_NAME]?.updateVisibility();
@@ -92,6 +93,7 @@ Hooks.once("init", () => {
   });
 
   initExploration();
+  registerMigrationSettings();
 
   // Reveal messages in chat pan to the place when clicked
   const chatHook = (game.release?.generation ?? 12) >= 13 ? "renderChatMessageHTML" : "renderChatMessage";
@@ -99,6 +101,8 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("ready", () => {
+  // Data stored under the module's old id ("atlas-markers") is copied over once
+  migrateLegacy();
   game.socket.on(SOCKET, (payload, senderId) => {
     if ( payload?.action === "reveal" ) handleReveal(payload);
     else if ( payload?.action === "note" ) handleNoteRequest(payload, typeof senderId === "string" ? senderId : undefined);

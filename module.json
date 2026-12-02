@@ -1,5 +1,5 @@
 {
-  "id": "atlas-markers",
+  "id": "wayfinders-atlas",
   "title": "Wayfinder's Atlas",
   "description": "Macht Regionskarten zu einer Welt zum Entdecken: Orte, Gebiete, Routen und Beschriftungen im Kartenstil, Entdeckungsstatus mit Banner und Chat-Karten, eine Wolkendecke über allem Unerforschten – frei oder Hexfeld für Hexfeld aufzudecken oder automatisch beim Reisen der Gruppe –, Gipfel über den Wolken, Tageslicht nach Spielzeit und Marker-Vorlagen.",
   "version": "0.7.0",
@@ -20,7 +20,7 @@
     "scripts/main.js"
   ],
   "styles": [
-    "styles/atlas-markers.css"
+    "styles/wayfinders-atlas.css"
   ],
   "languages": [
     {

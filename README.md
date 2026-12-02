@@ -202,12 +202,19 @@ https://github.com/ragnaykja/foundry-wayfinders-atlas/releases/latest/download/m
 Für die Entwicklung den Ordner in das `modules`-Verzeichnis der Foundry-Daten verlinken. Der Ordnername muss der Modul-ID entsprechen:
 
 ```bash
-ln -s /pfad/zu/foundry-wayfinders-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/atlas-markers"
+ln -s /pfad/zu/foundry-wayfinders-atlas "$HOME/Library/Application Support/FoundryVTT/Data/modules/wayfinders-atlas"
 ```
 
-## Hinweis zur Umbenennung
+## Umstieg von „Atlas Markers“
 
-Das Modul hieß früher *Atlas Markers*, das Repository `foundry-atlas`. Die Modul-ID ist weiterhin `atlas-markers`: Alle gespeicherten Marker, Wolken und Einstellungen bleiben erhalten, und bestehende Installationen bekommen Updates wie gewohnt (GitHub leitet die alte Manifest-URL weiter).
+Das Modul hieß früher *Atlas Markers* (Modul-ID `atlas-markers`). Seit Version 0.7.1 heißt es *Wayfinder's Atlas* mit der ID `wayfinders-atlas` – für Foundry ein neues Modul:
+
+1. *Wayfinder's Atlas* über die Manifest-URL oben installieren.
+2. In der Welt *Atlas Markers* deaktivieren und *Wayfinder's Atlas* aktivieren.
+3. Als GM die Welt laden: Alle Daten aus *Atlas Markers* – Marker, Wolkennebel, Gipfel, Sichtweiten, Token-Reichweiten, Einstellungen und Vorlagen – werden automatisch übernommen. Eine Meldung bestätigt das.
+4. Danach kann *Atlas Markers* deinstalliert werden.
+
+Die alten Daten werden nur kopiert, nicht verändert.
 
 ## Kompatibilität
 
@@ -215,7 +222,7 @@ Foundry VTT ab Version 12, freigegeben für Version 14.
 
 ## Technische Hinweise
 
-- Alle Daten liegen in den Flags der Szene unter `atlas-markers`: `markers` (Marker), `fog` (Wolkennebel), `peaks` (Gipfel) und `exploreRadius` (Sichtweite). Die Reichweite eines Tokens liegt in dessen Flags, die Vorlagen in einer Welt-Einstellung.
+- Alle Daten liegen in den Flags der Szene unter `wayfinders-atlas`: `markers` (Marker), `fog` (Wolkennebel), `peaks` (Gipfel) und `exploreRadius` (Sichtweite). Die Reichweite eines Tokens liegt in dessen Flags, die Vorlagen in einer Welt-Einstellung.
 - Szenen-Flags werden an alle Clients übertragen. Was Spieler nicht wissen sollen, zeigt das Modul nirgends in der Oberfläche an; technisch steht es aber im Datensatz der Szene.
 - Wolken und Gipfel werden einmal vorberechnet und kosten im laufenden Spiel wenig Leistung.
 

@@ -1,4 +1,6 @@
-export const MODULE_ID = "atlas-markers";
+export const MODULE_ID = "wayfinders-atlas";
+/** The module's id before it was renamed to Wayfinder's Atlas (its data is moved over once). */
+export const LEGACY_ID = "atlas-markers";
 export const LAYER_NAME = "atlasMarkers";
 export const SOCKET = `module.${MODULE_ID}`;
 const FLAG_KEY = "markers";

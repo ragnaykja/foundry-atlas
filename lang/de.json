@@ -355,6 +355,10 @@
         "route": "Routen",
         "curve": "Bogen-Beschriftungen"
       }
+    },
+    "Migration": {
+      "Done": "Wayfinder's Atlas: Daten aus „Atlas Markers“ übernommen ({scenes} Szenen, {settings} Einstellungen). Das alte Modul kannst du jetzt deaktivieren und deinstallieren.",
+      "Failed": "Wayfinder's Atlas: Die Daten aus „Atlas Markers“ konnten nicht vollständig übernommen werden – Details in der Konsole (F12)."
     }
   }
 }

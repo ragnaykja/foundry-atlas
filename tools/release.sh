@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Release script for Wayfinder's Atlas (module id: atlas-markers).
+# Release script for Wayfinder's Atlas (module id: wayfinders-atlas).
 #
 #   tools/release.sh patch|minor|major|X.Y.Z [-n "Release notes"] [--dry-run]
 #

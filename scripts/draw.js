@@ -512,7 +512,7 @@ export function sampleMapColor() {
     return [r, g, b].map(v => Math.min(255, Math.round((v * 255) / a)));
   }
   catch(err) {
-    console.warn("atlas-markers | Could not sample the map color", err);
+    console.warn("wayfinders-atlas | Could not sample the map color", err);
     return null;
   }
   finally {

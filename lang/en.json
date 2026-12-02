@@ -355,6 +355,10 @@
         "route": "Routes",
         "curve": "Curved labels"
       }
+    },
+    "Migration": {
+      "Done": "Wayfinder's Atlas: data taken over from “Atlas Markers” ({scenes} scenes, {settings} settings). You can now disable and uninstall the old module.",
+      "Failed": "Wayfinder's Atlas: the data from “Atlas Markers” could not be fully taken over – see the console (F12)."
     }
   }
 }
