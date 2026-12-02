@@ -30,6 +30,7 @@ Alle Werkzeuge liegen in der Szenensteuerung unter **Kartenmarker**.
 | Wolken malen | GM | Pinsel: deckt wieder zu |
 | Wolkennebel | GM | Ganze Szene bedecken oder freigeben, Sichtweite fürs Erkunden |
 | GM-Sicht | GM | Wolken durchscheinend oder echte Spielersicht |
+| Private Spieler-Notizen zeigen | GM | private Notizen der Spieler ein-/ausblenden |
 | Eigene Notiz | alle | Auf die Karte klicken |
 | Legende & Markerliste | alle | Kategorien ein-/ausblenden, suchen, Klick schwenkt zum Marker |
 
@@ -93,6 +94,8 @@ Größe und Detailstufe folgen der Bedeutung: Hauptstädte sind groß und immer 
 ### Spieler-Notizen
 
 Spieler setzen mit „Eigene Notiz“ eigene Pins, privat oder für die Gruppe sichtbar, und können sie verschieben und bearbeiten. Gespeichert wird über eine Spielleitung, die gerade online ist.
+
+Private Notizen sieht die Spielleitung halb durchsichtig in der Farbe des jeweiligen Spielers. Der Knopf **Private Spieler-Notizen zeigen** in der Kartenmarker-Leiste blendet sie ein und aus, die Deckkraft steht in den Moduleinstellungen. Andere Spieler sehen fremde private Notizen nie.
 
 ## Entdeckung
 
@@ -177,6 +180,7 @@ Gipfel brauchen ein Hintergrundbild der Szene.
 | Reisestrecke pro Tag | für die Reisezeit von Routen, 0 blendet sie aus |
 | Spieler-Notizen erlauben | erlaubt Spielern eigene Pins |
 | GM-Sicht: Deckkraft der Wolken | wie deutlich GMs die Wolken sehen, gilt für alle GMs |
+| Deckkraft privater Spieler-Notizen (GM) | wie deutlich der GM private Notizen der Spieler sieht |
 | Ziehende Wolken (Tempo) | wie schnell das Wolkenmuster zieht, 0 = aus |
 | Licht folgt der Spielzeit | Tageszeit-Licht und wandernde Schatten |
 

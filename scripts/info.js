@@ -57,6 +57,7 @@ export function hoverCardHTML(marker) {
   const meta = [t(`Types.${marker.type}`)];
   if ( marker.category && !asRumor ) meta.unshift(marker.category);
   if ( marker.owner ) meta.push(game.users.get(marker.owner)?.name ?? "");
+  if ( marker.owner && !marker.shared ) meta.push(t("Note.Private"));
   const stateBadge = (isGM || state !== "known") && !marker.owner
     ? `<span class="atlas-state-badge atlas-state-${state}"><i class="fa-solid ${STATE_ICONS[state]}"></i> ${t(`States.${state}`)}</span>` : "";
 

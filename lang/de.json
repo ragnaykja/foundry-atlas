@@ -14,7 +14,8 @@
       "FogCover": "Wolken malen (Pinsel)",
       "Fog": "Wolkennebel: alles bedecken / freigeben",
       "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)",
-      "Peak": "Gipfel über den Wolken (Umriss zeichnen)"
+      "Peak": "Gipfel über den Wolken (Umriss zeichnen)",
+      "PrivateNotes": "Private Spieler-Notizen zeigen"
     },
     "Types": {
       "pin": "Ort",
@@ -142,7 +143,8 @@
     },
     "Note": {
       "TitleNew": "Notiz setzen",
-      "TitleEdit": "Notiz bearbeiten"
+      "TitleEdit": "Notiz bearbeiten",
+      "Private": "privat"
     },
     "Buttons": {
       "Save": "Speichern",
@@ -240,6 +242,10 @@
       "timeOfDay": {
         "Name": "Licht folgt der Spielzeit",
         "Hint": "Wolken und Gipfel werden je nach Foundry-Spielzeit morgens warm, abends orange und nachts blau beleuchtet, ihre Schatten wandern mit der Sonne. Achtung: Spielzeit 0 ist Mitternacht."
+      },
+      "privateNoteOpacity": {
+        "Name": "Deckkraft privater Spieler-Notizen (GM)",
+        "Hint": "Wie deutlich der GM private, nicht geteilte Notizen der Spieler sieht. Sie erscheinen in der Farbe des Spielers. Ein- und ausblenden über den Knopf in der Kartenmarker-Leiste."
       }
     },
     "Unnamed": "(ohne Namen)",

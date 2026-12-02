@@ -1,7 +1,7 @@
 import {
   MODULE_ID, LAYER_NAME, compat, t, setting, colorToInt, polygonCenter, pointAlong, polylineLength,
   playerName, STATE_RANK, stateOf, isFuzzy, isOwnNote, badgeOf, tierOf, routeStats, DEFAULT_GLYPH, cloudLevel,
-  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog, gmVisionOn, anchorOf, getPeaks, savePeaks
+  getMarkers, getVisibleMarkers, saveMarker, createMarkerData, createNoteData, getFog, gmVisionOn, anchorOf, getPeaks, savePeaks, isForeignPrivateNote, ownerColor
 } from "./common.js";
 import {
   dashedLine, dottedLine, solidLine, circlePoints, PolylineHitArea, makeText, makeNameLabel,
@@ -743,6 +743,13 @@ export class AtlasMarkerLayer extends BaseLayer {
       if ( !passive ) this.#bindEvents(obj, m);
       objects.push(obj);
     };
+
+    // A player's private note, seen by the GM: in the player's color, translucent
+    if ( isForeignPrivateNote(m) ) {
+      const look = { ...m, color: ownerColor(m) ?? m.color };
+      add(this.#buildReal(look, textures, state), { alpha: Number(setting("privateNoteOpacity")) || 0.5 });
+      return objects;
+    }
 
     if ( state === "rumor" ) {
       // What players see. For the GM it is a non-interactive overlay over the real marker.

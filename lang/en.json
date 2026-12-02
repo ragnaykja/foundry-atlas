@@ -14,7 +14,8 @@
       "FogCover": "Paint clouds",
       "Fog": "Cloud fog: cover / clear everything",
       "GmVision": "GM vision: translucent clouds (off = player view)",
-      "Peak": "Peak above the clouds (draw an outline)"
+      "Peak": "Peak above the clouds (draw an outline)",
+      "PrivateNotes": "Show players' private notes"
     },
     "Types": {
       "pin": "Location",
@@ -142,7 +143,8 @@
     },
     "Note": {
       "TitleNew": "Place a note",
-      "TitleEdit": "Edit note"
+      "TitleEdit": "Edit note",
+      "Private": "private"
     },
     "Buttons": {
       "Save": "Save",
@@ -240,6 +242,10 @@
       "timeOfDay": {
         "Name": "Light follows game time",
         "Hint": "Clouds and peaks are lit warm in the morning, orange in the evening and blue at night according to Foundry's game time; their shadows move with the sun. Note: game time 0 is midnight."
+      },
+      "privateNoteOpacity": {
+        "Name": "Opacity of players' private notes (GM)",
+        "Hint": "How clearly the GM sees players' private, unshared notes. They appear in the player's color. Toggle them with the button in the map marker toolbar."
       }
     },
     "Unnamed": "(unnamed)",

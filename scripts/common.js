@@ -38,6 +38,27 @@ export function setGmVision(on) {
   game.settings.set(MODULE_ID, "gmVision", gmVision);
 }
 
+/** GM only: show players' private notes too (in the player's color, translucent). Per client. */
+let privateNotes = null;
+export function privateNotesOn() {
+  privateNotes ??= !!game.settings.get(MODULE_ID, "showPrivateNotes");
+  return privateNotes;
+}
+export function setPrivateNotes(on) {
+  privateNotes = !!on;
+  game.settings.set(MODULE_ID, "showPrivateNotes", privateNotes);
+}
+
+/** A player's note that is not shared and not the viewer's own. */
+export const isForeignPrivateNote = marker => !!marker.owner && !marker.shared && (marker.owner !== game.user.id);
+
+/** The color of the player who owns a note (CSS string), if known. */
+export function ownerColor(marker) {
+  const color = game.users.get(marker.owner)?.color;
+  if ( !color ) return null;
+  return color.css ?? String(color);
+}
+
 export function escapeHTML(str) {
   return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
 }
@@ -251,7 +272,7 @@ export function getMarkers(scene = canvas.scene) {
 /** Markers this user may see (ignores zoom level and category filters). */
 export function getVisibleMarkers(scene = canvas.scene) {
   return getMarkers(scene).filter(m => {
-    if ( m.owner ) return (m.owner === game.user.id) || m.shared;
+    if ( m.owner ) return (m.owner === game.user.id) || m.shared || (game.user.isGM && privateNotesOn());
     return game.user.isGM || (stateOf(m) !== "unknown");
   });
 }
