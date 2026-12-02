@@ -68,13 +68,22 @@ Gebiete, Routen und Bogen-Beschriftungen lassen sich nachträglich umformen. Im 
 
 ### Vorlagen
 
-Für Marker, die du oft brauchst (Taverne, Dorf, Dungeon, Sumpfgebiet …):
+Häufige Marker mit einem Klick setzen: Werkzeug **Vorlage setzen** (Stempel) wählen, im Vorlagen-Fenster eine Vorlage anklicken, dann auf die Karte klicken – der Marker ist sofort fertig, ohne Dialog. Gebiete, Routen und Schrift entlang einer Linie zeichnest du wie gewohnt, den Rest liefert die Vorlage.
 
-1. **Speichern:** Im Bearbeiten-Dialog eines Markers auf **Als Vorlage** klicken. Der Marker wird gespeichert, sein Aussehen zusätzlich als Vorlage unter einem Namen deiner Wahl – Symbol, Form, Abzeichen, Farben, Schrift, Stil, Kategorie, Detailstufe und Wissensstand. Ort und Beschreibung gehören nicht dazu.
-2. **Setzen:** Werkzeug **Vorlage setzen** wählen. Im Vorlagen-Fenster eine Vorlage anklicken, dann setzt jeder Klick auf die Karte sofort einen fertigen Marker, ohne Dialog. Gebiete, Routen und Bogen-Beschriftungen zeichnest du wie gewohnt, der Rest kommt aus der Vorlage.
-3. **Löschen:** im Vorlagen-Fenster über das ×.
+**Mitgeliefert**, nach Wichtigkeit auf einer Regionskarte geordnet:
 
-Vorlagen gelten für die ganze Welt.
+| Kategorie | Vorlagen |
+|---|---|
+| Siedlungen | Hauptstadt, Stadt, Dorf, Weiler, Burg, Hafen, Tempel |
+| Wildnis | Berg, Wald, See, Höhle, Pass |
+| Abenteuer | Dungeon, Ruine, Turm, Lager, Drachenhort, Gefahr, Auftrag |
+| Dienste | Taverne, Händler, Schmiede, Bibliothek |
+| Gebiete | Reich, Waldgebiet, Sumpf, Gefahrenzone, Unerforscht (unbekannt, mit Wolken) |
+| Wege & Schrift | Straße, Pfad, Seeweg, Flussname (entlang einer Linie), Regionsname |
+
+Größe und Detailstufe folgen der Bedeutung: Hauptstädte sind groß und immer sichtbar, Dienste klein und erst beim Hineinzoomen. Die Kategorie wird zur Legenden-Kategorie, Spieler können also z. B. Dienste ausblenden. Selten gebrauchte Kategorien lassen sich im Fenster einklappen.
+
+**Eigene Vorlagen:** Im Bearbeiten-Dialog eines Markers auf **Als Vorlage** klicken, Namen und Kategorie wählen. Gespeichert wird das Aussehen – Symbol, Form, Abzeichen, Farben, Schrift, Stil, Kategorie, Detailstufe, Wissensstand –, nicht Ort oder Beschreibung. Eigene Vorlagen gelten für die ganze Welt und lassen sich im Fenster über das × löschen.
 
 ### Spieler-Notizen
 

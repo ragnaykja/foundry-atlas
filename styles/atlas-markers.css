@@ -355,3 +355,7 @@
 .atlas-template-remove { opacity: 0.6; }
 .atlas-template-remove:hover { opacity: 1; }
 .atlas-templates .hint { margin: 0; font-size: 0.85em; opacity: 0.75; }
+.atlas-templates { max-height: 65vh; overflow-y: auto; }
+.atlas-template-group { margin-bottom: 4px; }
+.atlas-template-group summary { cursor: pointer; font-weight: bold; padding: 2px 0; }
+.atlas-template-group summary small { opacity: 0.6; font-weight: normal; }

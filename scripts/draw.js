@@ -224,6 +224,18 @@ export function makeCurvedText(text, controlPoints, m, { italic = false } = {}) 
 const glyphCache = new Map();
 
 /** Resolve a Font Awesome class string to its character and font, using the loaded stylesheet. */
+/**
+ * The icon character from a computed `content` value. Newer Font Awesome versions add alt text
+ * for screen readers (`"\f0fc" / ""`), so only the first quoted string counts.
+ */
+function glyphChar(raw) {
+  if ( !raw || (raw === "none") || (raw === "normal") ) return null;
+  const quoted = raw.match(/^(["'])((?:\\.|(?!\1).)*)\1/);
+  const text = (quoted ? quoted[2] : raw.split(" /")[0])
+    .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+  return text.trim() ? text : null;
+}
+
 function resolveGlyph(cls) {
   if ( glyphCache.has(cls) ) return glyphCache.get(cls);
   const el = document.createElement("i");
@@ -232,8 +244,8 @@ function resolveGlyph(cls) {
   el.style.visibility = "hidden";
   document.body.append(el);
   const before = getComputedStyle(el, "::before");
-  const content = before.content?.replace(/^["']|["']$/g, "");
-  const result = (content && (content !== "none") && (content !== "normal"))
+  const content = glyphChar(before.content);
+  const result = content
     ? { char: content, family: before.fontFamily || getComputedStyle(el).fontFamily, weight: before.fontWeight || "900" }
     : null;
   el.remove();
