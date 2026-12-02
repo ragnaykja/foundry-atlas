@@ -419,7 +419,7 @@ export function createNoteData(extra = {}) {
     id: foundry.utils.randomID(),
     type: "pin",
     owner: game.user.id,
-    shared: true,
+    shared: !game.user.isGM, // a GM's own note stays private unless shared on purpose
     name: "",
     description: "",
     x: 0,
