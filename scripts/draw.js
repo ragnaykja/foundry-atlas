@@ -462,6 +462,11 @@ export function cloudBaseColor() {
   return toInt(palette.base);
 }
 
+/** Brightest cloud color (lit cloud tops, haze). */
+export function cloudLightColor() {
+  return toInt(palette.light);
+}
+
 /**
  * Tune the cloud colors to a map's overall color, so clouds sit in the picture instead of
  * looking like cotton on it: lights get a touch of the map's warmth, valleys turn a cooler,

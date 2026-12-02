@@ -1,5 +1,5 @@
 import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
-import { seededRandom, puffLook, getPuffTexture, getBrushTexture, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
+import { seededRandom, puffLook, getPuffTexture, makeBlur, bakeSoft, cloudLightColor, CLOUD_CAST } from "./draw.js";
 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
@@ -12,6 +12,8 @@ import { seededRandom, puffLook, getPuffTexture, getBrushTexture, makeBlur, bake
 /** Shadow on the clouds: offset and blur in grid squares (light from the upper left). */
 const SHADOW = { alpha: 0.3, x: 0.3, y: 0.4, blur: 0.3 };
 const MASK_MAX_SIZE = 1536;
+/** How milky the lower flanks get right above the foot. */
+const HAZE_ALPHA = 0.8;
 /** Softness of the summit and flank edge, in grid squares. */
 const EDGE_SOFT = 0.05;
 
@@ -89,11 +91,11 @@ function insidePolygon(x, y, pts) {
 }
 
 /**
- * How much cloud a foot edge carries, from its angle: 1 when level, falling off steeply
- * (45° ≈ 0.4, 60° ≈ 0.25, vertical ≈ 0.12), so steep flanks stay clearly visible.
+ * How much cloud a foot edge carries, from its angle: 1 when level, less on steep edges
+ * (45° ≈ 0.65, 60° ≈ 0.48, vertical 0.3) - narrower there, but never a hard cut.
  */
 function footWeight(f) {
-  return 0.12 + (0.88 * Math.pow(f.level, 3));
+  return 0.3 + (0.7 * f.level * f.level);
 }
 
 /** Cloud height at a foot edge. */
@@ -210,14 +212,18 @@ export class CloudPeaks {
     const R = Math.max(grid * 0.06, Math.min(grid * 0.35, size * 0.09));
     // How far the clouds climb up the mountain, from its foot
     const depth = Math.max(grid * 0.12, Math.min(grid * 1.2, size * 0.25));
-    // The foot fades out, so the real cloud deck below shows through (always matching it)
-    this.#fadeFoot(stage, feet, depth, R, rnd);
+    // The foot fades out in a soft gradient, so the real cloud deck below shows through
+    this.#fadeFoot(stage, feet, depth, R, rnd, k);
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
     const mask = container.addChild(new PIXI.Sprite(rt));
     mask.position.set(box.x, box.y);
     mask.scale.set(1 / k);
     piece.mask = mask;
+
+    // Haze: the lower flanks turn milky towards the clouds (aerial perspective), which makes
+    // the mountain read as rising out of the deck rather than cut out and pasted on
+    if ( feet.length ) container.addChild(this.#haze(feet, depth, box, k, rt));
 
 
     // Shadow on the clouds: the peak's shape, a little towards the lower right (light from the
@@ -239,7 +245,8 @@ export class CloudPeaks {
         if ( rnd() < 0.25 + (0.6 * (1 - weight)) ) continue;
         const d = footDepth(f, depth) * (rnd() * 0.7);
         const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
-        const size = R * (1.2 + (rnd() * 0.8)) * (0.45 + (0.55 * weight));
+        // Not too small, or they read as specks instead of mist
+        const size = Math.max(grid * 0.3, R * (1.2 + (rnd() * 0.8)) * (0.45 + (0.55 * weight)));
         const p = { x, y, rnd: rnd(), size, stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
         const look = puffLook(p, grid);
         const w = container.addChild(new PIXI.Sprite(look.texture));
@@ -258,36 +265,73 @@ export class CloudPeaks {
   }
 
   /**
-   * Fade a peak's foot into the clouds: erase stamps along the foot edges, solid at the edge,
-   * sparser and fainter further up, with a ragged cloudy border. Drawn into the peak's mask.
+   * Fade a peak's foot into the clouds: along each foot edge a thick, blurred stroke is erased
+   * from the mask (a smooth gradient, no stamped edge), with a few small cloud shapes making
+   * its upper border slightly uneven.
    */
-  #fadeFoot(stage, feet, depth, R0, rnd) {
+  #fadeFoot(stage, feet, depth, R0, rnd, k) {
     for ( const f of feet ) {
-      const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
-      // Smaller stamps on steep edges, so their width alone doesn't leave a thick band
+      const w = footDepth(f, depth);
+      const stroke = stage.addChild(new PIXI.Graphics());
+      stroke.lineStyle({ width: w * 1.6, color: 0xFFFFFF, alpha: 1, cap: PIXI.LINE_CAP?.ROUND ?? "round" });
+      stroke.moveTo(f.x0, f.y0).lineTo(f.x1, f.y1);
+      const blur = makeBlur(w * 0.45 * k);
+      if ( blur ) {
+        blur.blendMode = PIXI.BLEND_MODES.ERASE;
+        stroke.filters = [blur];
+      }
+      else stroke.blendMode = PIXI.BLEND_MODES.ERASE;
+
+      // Uneven upper border
       const R = R0 * (0.45 + (0.55 * footWeight(f)));
-      // Stamps reach about one R beyond their center, so they stay within the foot height
-      const top = Math.max(0, footDepth(f, depth) - R);
-      for ( let d = -R * 0.6; d <= top; d += R * 0.35 ) {
-        const t = top ? Math.max(0, d / top) : 0; // 0 at the edge, 1 at the top of the foot
-        for ( let a = -R; a <= f.len + R; a += R * (0.45 + (rnd() * 0.35)) ) {
-          if ( (t > 0.3) && (rnd() < t * 0.75) ) continue; // ragged upper border
-          const along = a / f.len;
-          const solid = t < 0.35;
-          const e = stage.addChild(new PIXI.Sprite(solid ? getBrushTexture() : getPuffTexture(Math.floor(rnd() * 6))));
-          e.anchor.set(0.5);
-          e.position.set(
-            f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.5),
-            f.y0 + ((f.y1 - f.y0) * along) + (f.ny * d) + ((rnd() - 0.5) * R * 0.5)
-          );
-          e.width = R * (1.4 + (rnd() * 0.6));
-          e.height = e.width * (0.65 + (rnd() * 0.3));
-          e.rotation = angle;
-          e.alpha = solid ? 1 : Math.pow(1 - t, 1.2) * (0.7 + (rnd() * 0.3));
-          e.blendMode = PIXI.BLEND_MODES.ERASE;
-        }
+      const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
+      for ( let a = 0; a <= f.len; a += R * (0.6 + (rnd() * 0.6)) ) {
+        if ( rnd() < 0.35 ) continue;
+        const d = w * (0.55 + (rnd() * 0.45));
+        const e = stage.addChild(new PIXI.Sprite(getPuffTexture(Math.floor(rnd() * 6))));
+        e.anchor.set(0.5);
+        e.position.set(f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d));
+        e.width = R * (1.2 + (rnd() * 0.8));
+        e.height = e.width * 0.6;
+        e.rotation = angle;
+        e.alpha = 0.3 + (rnd() * 0.3);
+        e.blendMode = PIXI.BLEND_MODES.ERASE;
       }
     }
+  }
+
+  /**
+   * A cloud-colored veil over the lower part of a peak, densest at the foot edges and limited to
+   * the visible mountain. Rendered once into its own texture.
+   */
+  #haze(feet, depth, box, k, maskRT) {
+    const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
+    const stage = new PIXI.Container();
+    stage.scale.set(k);
+    stage.position.set(-box.x * k, -box.y * k);
+    for ( const f of feet ) {
+      const w = footDepth(f, depth) * 2.2;
+      const stroke = stage.addChild(new PIXI.Graphics());
+      stroke.lineStyle({ width: w * 1.2, color: 0xFFFFFF, alpha: 1, cap: PIXI.LINE_CAP?.ROUND ?? "round" });
+      stroke.moveTo(f.x0, f.y0).lineTo(f.x1, f.y1);
+      const blur = makeBlur(w * 0.5 * k);
+      if ( blur ) stroke.filters = [blur];
+    }
+    // Keep it only where the mountain is visible
+    const clip = stage.addChild(new PIXI.Sprite(maskRT));
+    clip.position.set(box.x, box.y);
+    clip.scale.set(1 / k);
+    clip.blendMode = PIXI.BLEND_MODES.DST_IN ?? PIXI.BLEND_MODES.NORMAL;
+    canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
+    clip.texture = PIXI.Texture.EMPTY; // the mask texture stays in use by the peak
+    stage.destroy({ children: true });
+    const sprite = new PIXI.Sprite(rt);
+    sprite.position.set(box.x, box.y);
+    sprite.scale.set(1 / k);
+    sprite.tint = cloudLightColor();
+    sprite.alpha = HAZE_ALPHA;
+    sprite.once?.("destroyed", () => rt.destroy(true));
+    return sprite;
   }
 
   #clear() {
