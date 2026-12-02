@@ -14,9 +14,15 @@ import { appendFogStrokes } from "./fog.js";
 /** Last known center per token id (all scenes), to reveal along the whole way. */
 const lastCenter = new Map();
 
-function center(doc) {
+/**
+ * Center of a token. `changes` (from an update) win over the document: depending on the
+ * Foundry version the document may still hold the old position while the hook runs.
+ */
+function center(doc, changes = {}) {
   const size = doc.parent?.grid?.size ?? canvas.grid?.size ?? 100;
-  return { x: doc.x + ((doc.width * size) / 2), y: doc.y + ((doc.height * size) / 2) };
+  const pick = key => Number(changes[key] ?? doc[key] ?? 0);
+  const w = Number(changes.width ?? doc.width ?? 1), h = Number(changes.height ?? doc.height ?? 1);
+  return { x: pick("x") + ((w * size) / 2), y: pick("y") + ((h * size) / 2) };
 }
 
 /** The token's own range in grid squares, or null if it has none. */
@@ -90,7 +96,7 @@ export function initExploration() {
 
   Hooks.on("updateToken", (doc, changes) => {
     if ( !("x" in changes) && !("y" in changes) ) return;
-    const to = center(doc);
+    const to = center(doc, changes);
     const from = lastCenter.get(doc.id) ?? to;
     lastCenter.set(doc.id, to);
     reveal(doc, from, to);
