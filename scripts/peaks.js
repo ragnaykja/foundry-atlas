@@ -1,16 +1,16 @@
 import { MODULE_ID, compat, t, getPeaks, savePeaks } from "./common.js";
-import { seededRandom, puffLook, getPuffTexture, getBrushTexture, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
+import { seededRandom, puffLook, getPuffTexture, getBrushTexture, getCloudNoise, cloudNoiseScale, makeBlur, bakeSoft, CLOUD_CAST } from "./draw.js";
 
 /*
  * Mountain peaks rising out of the clouds. The map is just an image, so the GM outlines a
- * peak, and the matching piece of the map image is drawn again above the clouds: with a soft
- * edge, a shadow on the clouds and mist around its foot. Which edges are the foot is chosen per edge.
+ * peak, and the matching piece of the map image is drawn again above the clouds: crisp, with a
+ * shadow on the clouds and a collar of the cloud deck pushing up over its foot edges (chosen per edge).
  * A peak only shows as far as clouds lie below it; on a clear map it would match the map
  * exactly anyway, and it must not hide tokens standing on the mountain.
  */
 
-/** Shadow cast onto the clouds: offset/blur in grid squares, flattened and leaning away from the light. */
-const SHADOW = { alpha: 0.38, x: 0.45, y: 0.05, blur: 0.2, flatten: 0.6, lean: -1.1 };
+/** Shadow on the clouds: offset and blur in grid squares (light from the upper left). */
+const SHADOW = { alpha: 0.3, x: 0.3, y: 0.4, blur: 0.3 };
 const MASK_MAX_SIZE = 1536;
 /** Softness of the summit and flank edge, in grid squares. */
 const EDGE_SOFT = 0.05;
@@ -162,23 +162,20 @@ export class CloudPeaks {
     const xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2 === 1);
     const top = Math.min(...ys), bottom = Math.max(...ys);
     const height = Math.max(1, bottom - top);
-    const pad = grid * 0.5;
-    const box = { x: Math.min(...xs) - pad, y: top - pad };
-    box.width = Math.max(...xs) + pad - box.x;
-    box.height = bottom + pad - box.y;
+    const width = Math.max(1, Math.max(...xs) - Math.min(...xs));
+    const pad = grid;
+    const box = { x: Math.min(...xs) - pad, y: top - pad, width: width + (pad * 2), height: height + (pad * 2) };
 
     const container = new PIXI.Container();
     container.eventMode = "none";
 
-    // The map piece, placed exactly like the scene background
+    // The whole map piece, placed exactly like the scene background, cut crisply along the
+    // outline (summit and ridges stay sharp; the foot is hidden by the cloud collar below)
     const piece = container.addChild(new PIXI.Sprite(bg.texture));
     piece.anchor.set(bg.anchor?.x ?? 0, bg.anchor?.y ?? 0);
     piece.position.set(bg.x, bg.y);
     piece.scale.set(bg.scale.x, bg.scale.y);
     piece.rotation = bg.rotation ?? 0;
-
-    // Mask: the outline cut hard (summit and flanks stay crisp); the foot is eaten away by
-    // cloud shapes, denser towards the bottom, so it sinks unevenly into the clouds
     // Small peaks get a finer mask (up to 3×), so the edge stays smooth when zoomed in
     const k = Math.min(3, MASK_MAX_SIZE / Math.max(box.width, box.height));
     const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
@@ -190,34 +187,6 @@ export class CloudPeaks {
     // A slight blur takes the hard pixel step off the edge without blurring the summit away
     const edge = makeBlur(grid * EDGE_SOFT * k);
     if ( edge ) outline.filters = [edge];
-    // The foot edges are eaten away by cloud shapes, densest right at the edge and thinning
-    // towards the inside, so the mountain sinks unevenly into the clouds there
-    const rnd = seededRandom(`peak-${peak.id}`);
-    const R = grid * 0.4;
-    const size = Math.min(Math.max(...xs) - Math.min(...xs), height);
-    const depth = Math.max(grid * 0.6, Math.min(grid * 2, size * 0.4));
-    const feet = footSegments(peak);
-    for ( const f of feet ) {
-      for ( let d = -R * 0.5; d <= depth; d += R * 0.45 ) {
-        const strength = 1 - Math.max(0, d / depth);
-        for ( let a = -R * 0.5; a <= f.len + (R * 0.5); a += R * (0.5 + (rnd() * 0.5)) ) {
-          if ( (d > 0) && (rnd() > (0.35 + (strength * 0.65))) ) continue;
-          const along = a / f.len;
-          // Right at the edge a solid brush, further in soft cloud flakes
-          const e = stage.addChild(new PIXI.Sprite(d <= 0 ? getBrushTexture() : getPuffTexture(Math.floor(rnd() * 6))));
-          e.anchor.set(0.5);
-          e.position.set(
-            f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.6),
-            f.y0 + ((f.y1 - f.y0) * along) + (f.ny * d) + ((rnd() - 0.5) * R * 0.6)
-          );
-          e.width = R * (1.4 + (rnd() * 1.4));
-          e.height = e.width * (0.6 + (rnd() * 0.3));
-          e.rotation = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
-          e.alpha = d <= 0 ? 1 : 0.25 + (strength * 0.75);
-          e.blendMode = PIXI.BLEND_MODES.ERASE;
-        }
-      }
-    }
     canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
     stage.destroy({ children: true });
     const mask = container.addChild(new PIXI.Sprite(rt));
@@ -225,58 +194,95 @@ export class CloudPeaks {
     mask.scale.set(1 / k);
     piece.mask = mask;
 
-    // Cast shadow: the visible peak laid flat onto the clouds towards the lower right,
-    // leaning away from a low sun in the upper left
-    // (blurred once into its own texture, not on every frame)
+    const feet = footSegments(peak);
+    const rnd = seededRandom(`peak-${peak.id}`);
+    const R = grid * 0.4;
+    // How far the clouds climb up the mountain, from its foot
+    const depth = Math.max(grid * 0.35, Math.min(grid * 1.4, Math.min(width, height) * 0.3));
+
+    // Shadow on the clouds: the peak's shape, a little towards the lower right (light from the
+    // upper left), soft - it stays attached to the mountain (blurred once into a texture)
     const shape = new PIXI.Sprite(rt);
     shape.position.set(box.x, box.y);
     shape.scale.set(1 / k);
-    const baked = bakeSoft(shape, box, grid * SHADOW.blur, 384);
-    const shadow = container.addChildAt(baked.sprite, 0);
-    // Anchored at the foot (the middle of the foot edges)
-    const footX = feet.length ? feet.reduce((sum, f) => sum + f.mx, 0) / feet.length : (Math.min(...xs) + Math.max(...xs)) / 2;
-    const footY = feet.length ? feet.reduce((sum, f) => sum + f.my, 0) / feet.length : bottom;
-    shadow.pivot.set((footX - baked.box.x) * baked.k, (footY - baked.box.y) * baked.k);
-    shadow.position.set(footX + (grid * SHADOW.x), footY - (height * 0.3) + (grid * SHADOW.y));
-    shadow.scale.set(1 / baked.k, (1 / baked.k) * SHADOW.flatten);
-    shadow.skew.x = SHADOW.lean;
+    const shadow = container.addChildAt(bakeSoft(shape, box, grid * SHADOW.blur, 384).sprite, 0);
+    shadow.position.x += grid * SHADOW.x;
+    shadow.position.y += grid * SHADOW.y;
     shadow.tint = CLOUD_CAST.color;
     shadow.alpha = SHADOW.alpha;
 
-    // Wisps: some across the foot, a few climbing the flanks at different heights
-    const wisp = (x, y, size, alpha) => {
-      const p = { x, y, rnd: rnd(), size, stretch: 1.3 + (rnd() * 0.7), rot: (rnd() - 0.5) * 0.6 };
-      const look = puffLook(p, grid);
-      const s = container.addChild(new PIXI.Sprite(look.texture));
-      s.anchor.set(0.5);
-      s.position.set(x, y);
-      s.width = size * p.stretch;
-      s.height = size * 0.6;
-      s.rotation = p.rot;
-      s.tint = look.tint;
-      s.alpha = alpha;
-    };
-    // Mist along the foot edges, plus a few wisps a little further up the mountain
+    // Cloud collar: the cloud deck itself pushing up over the foot. Same scene-aligned cloud
+    // texture as the deck around it, so it joins seamlessly; solid at the foot edges, thinning
+    // out with an uneven, cloudy border further up.
+    if ( feet.length ) container.addChild(this.#collar(feet, box, depth, R, grid, rnd));
+
+    // A few loose flakes along the collar's upper border
     for ( const f of feet ) {
-      for ( let a = rnd() * R; a < f.len; a += R * (0.8 + (rnd() * 0.6)) ) {
-        if ( rnd() < 0.3 ) continue;
-        const d = (rnd() - 0.2) * depth * 0.5;
-        wisp(f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d),
-          R * 2 * (0.7 + (rnd() * 0.8)), 0.45 + (rnd() * 0.4));
-      }
-    }
-    if ( feet.length ) {
-      const climbers = 2 + Math.floor(rnd() * 2);
-      for ( let i = 0; i < climbers; i++ ) {
-        const f = feet[Math.floor(rnd() * feet.length)];
-        const a = rnd() * f.len, d = depth * (0.8 + (rnd() * 0.6));
+      for ( let a = rnd() * R; a < f.len; a += R * (0.9 + (rnd() * 0.8)) ) {
+        if ( rnd() < 0.4 ) continue;
+        const d = depth * (0.55 + (rnd() * 0.5));
         const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
-        if ( insidePolygon(x, y, pts) ) wisp(x, y, R * 2 * (0.4 + (rnd() * 0.4)), 0.25 + (rnd() * 0.3));
+        const p = { x, y, rnd: rnd(), size: R * 2 * (0.6 + (rnd() * 0.6)), stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
+        const look = puffLook(p, grid);
+        const w = container.addChild(new PIXI.Sprite(look.texture));
+        w.anchor.set(0.5);
+        w.position.set(x, y);
+        w.width = p.size * p.stretch;
+        w.height = p.size * 0.55;
+        w.rotation = p.rot;
+        w.tint = look.tint;
+        w.alpha = 0.35 + (rnd() * 0.3);
       }
     }
 
     this.root.addChild(container);
     return { container, points: pts, level: 0, rt };
+  }
+
+  /**
+   * The cloud collar over a peak's foot, rendered once: soft stamps along the foot edges
+   * (solid at the edge, sparser and fainter inwards) colored with the cloud deck texture.
+   */
+  #collar(feet, box, depth, R, grid, rnd) {
+    const k = Math.min(1, 768 / Math.max(box.width, box.height));
+    const rt = PIXI.RenderTexture.create({ width: Math.ceil(box.width * k), height: Math.ceil(box.height * k) });
+    const stage = new PIXI.Container();
+    stage.scale.set(k);
+    stage.position.set(-box.x * k, -box.y * k);
+    for ( const f of feet ) {
+      const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
+      for ( let d = -R; d <= depth; d += R * 0.35 ) {
+        const t = Math.max(0, d / depth); // 0 at the edge, 1 at the top of the collar
+        for ( let a = -R; a <= f.len + R; a += R * (0.45 + (rnd() * 0.35)) ) {
+          if ( (t > 0.3) && (rnd() < t * 0.75) ) continue; // ragged upper border
+          const along = a / f.len;
+          const solid = t < 0.35;
+          const e = stage.addChild(new PIXI.Sprite(solid ? getBrushTexture() : getPuffTexture(Math.floor(rnd() * 6))));
+          e.anchor.set(0.5);
+          e.position.set(
+            f.x0 + ((f.x1 - f.x0) * along) + (f.nx * d) + ((rnd() - 0.5) * R * 0.5),
+            f.y0 + ((f.y1 - f.y0) * along) + (f.ny * d) + ((rnd() - 0.5) * R * 0.5)
+          );
+          e.width = R * (1.5 + (rnd() * 1.2));
+          e.height = e.width * (0.65 + (rnd() * 0.3));
+          e.rotation = angle;
+          e.alpha = solid ? 1 : Math.pow(1 - t, 1.2) * (0.7 + (rnd() * 0.3));
+        }
+      }
+    }
+    // Color it with the cloud deck, aligned to the scene like the deck around it
+    const deck = stage.addChild(new PIXI.TilingSprite(getCloudNoise().texture, box.width, box.height));
+    deck.position.set(box.x, box.y);
+    deck.tileScale.set(cloudNoiseScale(grid));
+    deck.tilePosition.set(-box.x, -box.y);
+    deck.blendMode = PIXI.BLEND_MODES.SRC_ATOP ?? PIXI.BLEND_MODES.NORMAL;
+    canvas.app.renderer.render(stage, { renderTexture: rt, clear: true });
+    stage.destroy({ children: true });
+    const sprite = new PIXI.Sprite(rt);
+    sprite.position.set(box.x, box.y);
+    sprite.scale.set(1 / k);
+    sprite.once?.("destroyed", () => rt.destroy(true));
+    return sprite;
   }
 
   #clear() {

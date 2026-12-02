@@ -167,7 +167,7 @@
       "FogHint": "Drag to paint · [ and ] change the brush size · Ctrl+Z undoes the last stroke.",
       "FogNone": "There is no cloud fog here yet. Cover the map with the “Cloud fog” button or paint clouds with “Paint clouds”.",
       "PeakHint": "Outline the peak on the map: clicks place points, double-click or Enter closes it. Click into a finished peak to select it for editing.",
-      "PeakEditHint": "Edit peak: click an edge to switch it between foot (light blue, sinks into the clouds) and ridge (gold, stays crisp) · drag points to move them · drag a “+” on an edge to insert a point · right-click a point to delete it · click into the peak and drag to move it · right-click inside the peak to delete it."
+      "PeakEditHint": "Edit peak: click an edge or its “+” to switch it between foot (light blue, sits in the clouds) and ridge (gold, stays crisp) · drag a “+” to insert a point · drag points to move them · right-click a point to delete it · click into the peak and drag to move it · right-click inside the peak to delete it."
     },
     "List": {
       "Title": "Atlas",

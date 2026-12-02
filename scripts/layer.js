@@ -513,6 +513,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       pts.splice(index * 2, 0, (pts[a * 2] + pts[b * 2]) / 2, (pts[(a * 2) + 1] + pts[(b * 2) + 1]) / 2);
     }
     this.#vertexDrag = { target, pts, index, insert, moved: false,
+      start: { x: event.clientX, y: event.clientY },
       foot: (insert && target.foot) ? footAfterInsert(target.foot, index) : null };
     // Fade the real shape while its preview is dragged
     if ( target.marker ) for ( const obj of this.#objectsOf(target.marker) ) obj.alpha *= 0.35;
@@ -527,6 +528,8 @@ export class AtlasMarkerLayer extends BaseLayer {
   #onVertexMove = event => {
     const drag = this.#vertexDrag;
     if ( !drag ) return;
+    // A little jitter while clicking is not a drag
+    if ( !drag.moved && (Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) < 4) ) return;
     const p = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
     drag.pts[drag.index * 2] = Math.round(p.x);
     drag.pts[(drag.index * 2) + 1] = Math.round(p.y);
@@ -543,6 +546,9 @@ export class AtlasMarkerLayer extends BaseLayer {
     const peak = target.kind === "peak";
     const current = peak ? getPeaks().find(p => p.id === target.id) : (this.#markers.get(target.id) ?? target.marker);
     if ( !current ) return this.#drawHandles();
+    // Peaks: a click on an edge's "+" switches that edge between foot and ridge; only
+    // dragging the "+" inserts a point
+    if ( peak && drag.insert && !drag.moved ) return toggleFootEdge(current, drag.index - 1);
     const pts = drag.pts.map(Math.round);
     const unchanged = (pts.length === current.points?.length) && pts.every((v, i) => v === current.points[i]);
     // A plain click on a point, or dropping it where it was, changes nothing and triggers
