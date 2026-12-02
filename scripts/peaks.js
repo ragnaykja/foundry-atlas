@@ -13,7 +13,7 @@ import { seededRandom, puffLook, getPuffTexture, makeBlur, bakeSoft, cloudLightC
 const SHADOW = { alpha: 0.3, x: 0.3, y: 0.4, blur: 0.3 };
 const MASK_MAX_SIZE = 1536;
 /** How milky the lower flanks get right above the foot. */
-const HAZE_ALPHA = 0.8;
+const HAZE_ALPHA = 0.45;
 /** Softness of the summit and flank edge, in grid squares. */
 const EDGE_SOFT = 0.05;
 
@@ -310,7 +310,7 @@ export class CloudPeaks {
     stage.scale.set(k);
     stage.position.set(-box.x * k, -box.y * k);
     for ( const f of feet ) {
-      const w = footDepth(f, depth) * 2.2;
+      const w = footDepth(f, depth) * 1.5;
       const stroke = stage.addChild(new PIXI.Graphics());
       stroke.lineStyle({ width: w * 1.2, color: 0xFFFFFF, alpha: 1, cap: PIXI.LINE_CAP?.ROUND ?? "round" });
       stroke.moveTo(f.x0, f.y0).lineTo(f.x1, f.y1);
