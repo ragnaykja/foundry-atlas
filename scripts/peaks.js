@@ -88,9 +88,17 @@ function insidePolygon(x, y, pts) {
   return inside;
 }
 
-/** Cloud height at a foot edge: full on level edges, about a third on vertical ones. */
+/**
+ * How much cloud a foot edge carries, from its angle: 1 when level, falling off steeply
+ * (45° ≈ 0.4, 60° ≈ 0.25, vertical ≈ 0.12), so steep flanks stay clearly visible.
+ */
+function footWeight(f) {
+  return 0.12 + (0.88 * Math.pow(f.level, 3));
+}
+
+/** Cloud height at a foot edge. */
 function footDepth(f, depth) {
-  return depth * (0.35 + (0.65 * f.level));
+  return depth * footWeight(f);
 }
 
 /** The foot edges as segments with their inward normal. */
@@ -225,11 +233,14 @@ export class CloudPeaks {
 
     // Flakes like the deck's over the faded foot: the clouds wash around the mountain
     for ( const f of feet ) {
+      // Steep edges get fewer and smaller flakes
+      const weight = footWeight(f);
       for ( let a = rnd() * R; a < f.len; a += R * (0.7 + (rnd() * 0.6)) ) {
-        if ( rnd() < 0.25 ) continue;
+        if ( rnd() < 0.25 + (0.6 * (1 - weight)) ) continue;
         const d = footDepth(f, depth) * (rnd() * 0.7);
         const x = f.x0 + (((f.x1 - f.x0) * a) / f.len) + (f.nx * d), y = f.y0 + (((f.y1 - f.y0) * a) / f.len) + (f.ny * d);
-        const p = { x, y, rnd: rnd(), size: R * (1.2 + (rnd() * 0.8)), stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
+        const size = R * (1.2 + (rnd() * 0.8)) * (0.45 + (0.55 * weight));
+        const p = { x, y, rnd: rnd(), size, stretch: 1.3 + (rnd() * 0.6), rot: Math.atan2(f.y1 - f.y0, f.x1 - f.x0) };
         const look = puffLook(p, grid);
         const w = container.addChild(new PIXI.Sprite(look.texture));
         w.anchor.set(0.5);
@@ -250,9 +261,11 @@ export class CloudPeaks {
    * Fade a peak's foot into the clouds: erase stamps along the foot edges, solid at the edge,
    * sparser and fainter further up, with a ragged cloudy border. Drawn into the peak's mask.
    */
-  #fadeFoot(stage, feet, depth, R, rnd) {
+  #fadeFoot(stage, feet, depth, R0, rnd) {
     for ( const f of feet ) {
       const angle = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
+      // Smaller stamps on steep edges, so their width alone doesn't leave a thick band
+      const R = R0 * (0.45 + (0.55 * footWeight(f)));
       // Stamps reach about one R beyond their center, so they stay within the foot height
       const top = Math.max(0, footDepth(f, depth) - R);
       for ( let d = -R * 0.6; d <= top; d += R * 0.35 ) {
