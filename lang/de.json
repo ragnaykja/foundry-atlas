@@ -195,7 +195,9 @@
     "Reveal": {
       "rumor": "Gerücht",
       "discovered": "Neuer Ort entdeckt",
-      "confirmed": "Gerücht bestätigt"
+      "confirmed": "Gerücht bestätigt",
+      "Show": "Auf der Karte zeigen",
+      "OtherScene": "Dieser Ort liegt auf einer anderen Szene."
     },
     "Menu": {
       "Announce": "Ankündigen"

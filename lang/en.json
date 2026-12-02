@@ -195,7 +195,9 @@
     "Reveal": {
       "rumor": "Rumor",
       "discovered": "New place discovered",
-      "confirmed": "Rumor confirmed"
+      "confirmed": "Rumor confirmed",
+      "Show": "Show on the map",
+      "OtherScene": "This place is on another scene."
     },
     "Menu": {
       "Announce": "Announce"

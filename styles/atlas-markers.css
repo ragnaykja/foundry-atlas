@@ -186,9 +186,6 @@
 }
 
 /* Discovery: chat record */
-.atlas-chat-reveal { display: flex; align-items: center; gap: 6px; }
-.atlas-chat-reveal i { color: #d6af5c; }
-.atlas-chat-reveal.clickable { cursor: pointer; }
 
 /* Config dialog: tabs */
 .atlas-markers-config .atlas-tabs {
@@ -361,3 +358,73 @@
 .atlas-template-group summary small { opacity: 0.6; font-weight: normal; }
 .atlas-templates > ul { margin-bottom: 6px; }
 .atlas-template-none { font-style: italic; }
+
+/* Discovery chat card */
+.atlas-chat-reveal {
+  --atlas-accent: #b03a2e;
+  border-radius: 6px;
+  overflow: hidden;
+  color: #3b2a1a;
+  background: radial-gradient(ellipse at 30% 20%, #f8f0dc 0%, #ecdfc2 60%, #e0cfa8 100%);
+  border: 1px solid #a8916a;
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35), inset 0 0 18px rgba(120, 90, 40, 0.25), 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.atlas-chat-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: linear-gradient(90deg, var(--atlas-accent), color-mix(in srgb, var(--atlas-accent) 65%, #000));
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+.atlas-chat-body { display: flex; gap: 10px; align-items: flex-start; padding: 10px 10px 8px; }
+.atlas-chat-emblem {
+  flex: 0 0 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  background: var(--atlas-accent);
+  color: #fff;
+  font-size: 20px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.atlas-chat-emblem img { width: 100%; height: 100%; object-fit: cover; border: none; }
+.atlas-emblem-square { border-radius: 8px; }
+.atlas-emblem-shield { border-radius: 8px 8px 50% 50% / 8px 8px 60% 60%; }
+.atlas-emblem-pin { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+.atlas-emblem-pin > span { transform: rotate(45deg); }
+.atlas-emblem-diamond { border-radius: 6px; transform: rotate(45deg) scale(0.85); }
+.atlas-emblem-diamond > span { transform: rotate(-45deg); }
+.atlas-emblem-none { background: none; border: none; box-shadow: none; color: var(--atlas-accent); font-size: 30px; }
+.atlas-chat-text { flex: 1; min-width: 0; }
+.atlas-chat-name {
+  display: block;
+  font-family: "Modesto Condensed", "Signika", serif;
+  font-size: 24px;
+  line-height: 1.05;
+  color: #2b1d10;
+}
+.atlas-chat-meta { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+.atlas-chat-text p { margin: 6px 0 0; font-size: 12px; font-style: italic; line-height: 1.35; }
+.atlas-chat-rumor { background: radial-gradient(ellipse at 30% 20%, #efeadf 0%, #ddd5c4 70%, #cfc5b0 100%); }
+.atlas-chat-rumor .atlas-chat-name { font-style: italic; }
+.atlas-chat-show {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-top: 1px dashed rgba(59, 42, 26, 0.35);
+  font-size: 12px;
+  color: #3b2a1a;
+}
+.atlas-chat-show.clickable { cursor: pointer; }
+.atlas-chat-show:hover { background: rgba(255, 255, 255, 0.4); text-shadow: none; }

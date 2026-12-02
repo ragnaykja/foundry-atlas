@@ -1,6 +1,6 @@
 import {
   MODULE_ID, LAYER_NAME, SOCKET, t, setting, escapeHTML,
-  STATE_RANK, STATE_ICONS, stateOf, playerName, anchorOf, ensureRumorOffset, saveMarker, getFog
+  STATE_RANK, STATE_ICONS, TYPE_ICONS, stateOf, playerName, anchorOf, ensureRumorOffset, saveMarker, getFog, excerpt
 } from "./common.js";
 import { appendFogStrokes } from "./fog.js";
 
@@ -65,7 +65,7 @@ export function announceIfRevealed(previousState, marker, scene = canvas.scene) 
   };
   game.socket.emit(SOCKET, payload);
   handleReveal(payload, { local: true });
-  if ( setting("chatOnReveal") ) postRevealChat(payload);
+  if ( setting("chatOnReveal") ) postRevealChat(payload, marker);
 }
 
 /** Runs on every client that receives a reveal (and locally for the GM). */
@@ -91,33 +91,64 @@ function showRevealBanner(kind, name) {
   banner.addEventListener("animationend", () => banner.remove());
 }
 
-function postRevealChat(payload) {
-  const icon = payload.kind === "rumor" ? STATE_ICONS.rumor : "fa-compass";
+/** Icon of the occasion in the chat card's banner. */
+const KIND_ICONS = { discovered: "fa-compass", rumor: "fa-ear-listen", confirmed: "fa-circle-check" };
+
+/**
+ * A discovery as a chat card in map style: banner with the occasion, the marker's emblem,
+ * its name, category and a short text - only what players may know (a rumor shows its rumor
+ * title and text, never the real place) - and a button that shows the place on the map.
+ */
+function revealCardHTML(kind, marker) {
+  const rumor = kind === "rumor";
+  const color = rumor ? "#7d7464" : (marker.color || "#b03a2e");
+  const name = playerName(marker);
+  const meta = [!rumor && marker.category?.trim(), t(`Types.${marker.type}`)].filter(Boolean).join(" · ");
+  const text = excerpt(rumor ? marker.rumorText : marker.description, 150);
+  const usesImage = (marker.iconType === "image") || (!marker.iconType && !!marker.icon);
+  let emblem;
+  if ( rumor ) emblem = `<i class="fa-solid fa-question"></i>`;
+  else if ( (marker.type === "pin") && usesImage && marker.icon ) emblem = `<img src="${escapeHTML(marker.icon)}" alt="">`;
+  else if ( marker.type === "pin" ) emblem = `<i class="${escapeHTML(marker.glyph || "fa-solid fa-location-dot")}"></i>`;
+  else emblem = `<i class="fa-solid ${TYPE_ICONS[marker.type]}"></i>`;
+  const shape = (marker.type === "pin") && !rumor ? (marker.shape ?? "circle") : "circle";
+  return `<div class="atlas-chat-reveal atlas-chat-${kind}" style="--atlas-accent: ${escapeHTML(color)}">
+    <div class="atlas-chat-banner"><i class="fa-solid ${KIND_ICONS[kind]}"></i> ${escapeHTML(t(`Reveal.${kind}`))}</div>
+    <div class="atlas-chat-body">
+      <div class="atlas-chat-emblem atlas-emblem-${shape}"><span>${emblem}</span></div>
+      <div class="atlas-chat-text">
+        <strong class="atlas-chat-name">${escapeHTML(name)}${rumor ? "&nbsp;?" : ""}</strong>
+        <span class="atlas-chat-meta">${escapeHTML(meta)}</span>
+        ${text ? `<p>${escapeHTML(text)}</p>` : ""}
+      </div>
+    </div>
+    <a class="atlas-chat-show"><i class="fa-solid fa-location-crosshairs"></i> ${escapeHTML(t("Reveal.Show"))}</a>
+  </div>`;
+}
+
+function postRevealChat(payload, marker) {
   ChatMessage.create({
     speaker: { alias: t("Control") },
-    content: `<div class="atlas-chat-reveal">
-      <i class="fa-solid ${icon}"></i>
-      <span>${escapeHTML(t(`Reveal.${payload.kind}`))}:</span>
-      <strong>${escapeHTML(payload.name)}</strong>
-    </div>`,
+    content: revealCardHTML(payload.kind, marker),
     flags: { [MODULE_ID]: { sceneId: payload.sceneId, markerId: payload.markerId } }
   });
 }
 
-/** Chat reveal messages pan to the place when clicked. */
+/** The chat card's button pans to the place and pings it. */
 export function enhanceRevealChat(message, html) {
   const flags = message.flags?.[MODULE_ID];
   if ( !flags ) return;
   const root = html instanceof HTMLElement ? html : html[0];
-  const el = root?.querySelector(".atlas-chat-reveal");
-  if ( !el ) return;
-  el.classList.add("clickable");
-  el.addEventListener("click", () => {
-    if ( canvas.scene?.id !== flags.sceneId ) return;
-    const layer = canvas[LAYER_NAME];
-    const marker = layer?.markerById(flags.markerId);
+  const card = root?.querySelector(".atlas-chat-reveal");
+  if ( !card ) return;
+  const show = card.querySelector(".atlas-chat-show") ?? card;
+  show.classList.add("clickable");
+  show.addEventListener("click", async () => {
+    if ( canvas.scene?.id !== flags.sceneId ) return ui.notifications.info(t("Reveal.OtherScene"));
+    const marker = canvas[LAYER_NAME]?.markerById(flags.markerId);
     if ( !marker ) return;
     const { x, y } = anchorOf(marker);
-    canvas.animatePan({ x, y, duration: 600 });
+    await canvas.animatePan({ x, y, duration: 600 });
+    canvas.ping?.({ x, y });
   });
 }
