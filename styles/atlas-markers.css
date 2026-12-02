@@ -359,3 +359,5 @@
 .atlas-template-group { margin-bottom: 4px; }
 .atlas-template-group summary { cursor: pointer; font-weight: bold; padding: 2px 0; }
 .atlas-template-group summary small { opacity: 0.6; font-weight: normal; }
+.atlas-templates > ul { margin-bottom: 6px; }
+.atlas-template-none { font-style: italic; }

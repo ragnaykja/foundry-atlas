@@ -25,7 +25,6 @@ Alle Werkzeuge liegen in der Szenensteuerung unter **Kartenmarker**.
 | Route | GM | Punkte setzen, Doppelklick oder Enter beendet |
 | Beschriftung | GM | Auf die Karte klicken |
 | Bogen-Beschriftung | GM | Eine Linie zeichnen, der Text folgt ihr |
-| Vorlage setzen | GM | Vorlage im Fenster wählen, dann auf die Karte klicken |
 | Gipfel über den Wolken | GM | Umriss eines Bergs zeichnen |
 | Wolken wegwischen | GM | Pinsel: legt Karte frei |
 | Wolken malen | GM | Pinsel: deckt wieder zu |
@@ -68,7 +67,13 @@ Gebiete, Routen und Bogen-Beschriftungen lassen sich nachträglich umformen. Im 
 
 ### Vorlagen
 
-Häufige Marker mit einem Klick setzen: Werkzeug **Vorlage setzen** (Stempel) wählen, im Vorlagen-Fenster eine Vorlage anklicken, dann auf die Karte klicken – der Marker ist sofort fertig, ohne Dialog. Gebiete, Routen und Schrift entlang einer Linie zeichnest du wie gewohnt, den Rest liefert die Vorlage.
+Häufige Marker mit einem Klick setzen:
+
+1. Ein Erstellen-Werkzeug wählen, z. B. **Ort markieren (Pin)**. Daneben öffnet sich das Vorlagen-Fenster mit den passenden Vorlagen.
+2. Eine Vorlage anklicken, z. B. *Dorf*.
+3. Auf die Karte klicken – der Marker ist sofort fertig, ohne Dialog. Bei Gebieten, Routen und Bogen-Beschriftungen zeichnest du wie gewohnt, den Rest liefert die Vorlage.
+
+**Ohne Vorlage** (oben im Fenster, voreingestellt) öffnet wie bisher den Dialog.
 
 **Mitgeliefert**, nach Wichtigkeit auf einer Regionskarte geordnet:
 

@@ -14,8 +14,7 @@
       "FogCover": "Wolken malen (Pinsel)",
       "Fog": "Wolkennebel: alles bedecken / freigeben",
       "GmVision": "GM-Sicht: Wolken durchscheinend (aus = Spielersicht)",
-      "Peak": "Gipfel über den Wolken (Umriss zeichnen)",
-      "Stamp": "Vorlage setzen"
+      "Peak": "Gipfel über den Wolken (Umriss zeichnen)"
     },
     "Types": {
       "pin": "Ort",
@@ -280,8 +279,7 @@
     },
     "Template": {
       "Title": "Vorlagen",
-      "Hint": "Vorlage anklicken, dann auf die Karte klicken. Gebiete, Routen und Schrift entlang einer Linie zeichnest du wie gewohnt. Eigene Vorlagen legst du im Marker-Dialog mit „Als Vorlage“ an.",
-      "PickFirst": "Wähle zuerst im Vorlagen-Fenster eine Vorlage.",
+      "Hint": "Vorlage anklicken – dann setzt jeder Klick auf die Karte einen fertigen Marker. Linien und Flächen zeichnest du wie gewohnt. „Ohne Vorlage“ öffnet wie bisher den Dialog. Eigene Vorlagen: im Marker-Dialog „Als Vorlage“.",
       "Save": "Als Vorlage speichern",
       "Name": "Name der Vorlage",
       "Saved": "Vorlage „{name}“ gespeichert.",
@@ -329,7 +327,16 @@
         "routes": "Wege & Schrift",
         "custom": "Eigene"
       },
-      "Group": "Kategorie"
+      "Group": "Kategorie",
+      "None": "Ohne Vorlage (Dialog)",
+      "TitleFor": "Vorlagen: {type}",
+      "Modes": {
+        "pin": "Orte",
+        "label": "Beschriftungen",
+        "area": "Gebiete",
+        "route": "Routen",
+        "curve": "Bogen-Beschriftungen"
+      }
     }
   }
 }

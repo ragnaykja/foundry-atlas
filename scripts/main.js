@@ -98,7 +98,6 @@ Hooks.on("getSceneControlButtons", controls => {
     { name: "peak", title: "ATLAS.Tools.Peak", icon: "fa-solid fa-mountain", visible: isGM },
     { name: "route", title: "ATLAS.Tools.Route", icon: "fa-solid fa-route", visible: isGM },
     { name: "label", title: "ATLAS.Tools.Label", icon: "fa-solid fa-font", visible: isGM },
-    { name: "stamp", title: "ATLAS.Tools.Stamp", icon: "fa-solid fa-stamp", visible: isGM },
     { name: "curve", title: "ATLAS.Tools.Curve", icon: "fa-solid fa-bezier-curve", visible: isGM },
     { name: "fogReveal", title: "ATLAS.Tools.FogReveal", icon: "fa-solid fa-wind", visible: isGM },
     { name: "fogCover", title: "ATLAS.Tools.FogCover", icon: "fa-solid fa-cloud", visible: isGM },
@@ -146,7 +145,7 @@ Hooks.on("renderSceneControls", () => {
   const layer = canvas?.[LAYER_NAME];
   if ( !layer ) return;
   const tool = ui.controls?.tool?.name ?? ui.controls?.activeTool;
-  if ( !["area", "peak", "curve", "route", "stamp"].includes(tool) ) layer.cancelDrawing();
+  if ( !["area", "peak", "curve", "route"].includes(tool) ) layer.cancelDrawing();
   layer.applyInteractivity();
   layer.updateVisibility();
 });

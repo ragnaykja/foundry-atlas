@@ -301,7 +301,7 @@ export async function editMarker(marker, { isNew = false } = {}) {
     default: true,
     callback: (event, button) => readForm(button)
   }];
-  // Save, and also keep the look as a template for the stamp tool
+  // Save, and also keep the look as a template (offered next to the creation tools)
   buttons.push({
     action: "template",
     label: t("Buttons.SaveTemplate"),

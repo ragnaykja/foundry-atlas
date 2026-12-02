@@ -14,8 +14,7 @@
       "FogCover": "Paint clouds",
       "Fog": "Cloud fog: cover / clear everything",
       "GmVision": "GM vision: translucent clouds (off = player view)",
-      "Peak": "Peak above the clouds (draw an outline)",
-      "Stamp": "Place template"
+      "Peak": "Peak above the clouds (draw an outline)"
     },
     "Types": {
       "pin": "Location",
@@ -280,8 +279,7 @@
     },
     "Template": {
       "Title": "Templates",
-      "Hint": "Click a template, then click the map. Areas, routes and curved lettering are drawn as usual. Add your own templates with “As template” in a marker's dialog.",
-      "PickFirst": "Pick a template in the templates window first.",
+      "Hint": "Click a template – then every click on the map places a finished marker. Lines and areas are drawn as usual. “No template” opens the dialog as before. Your own templates: “As template” in a marker's dialog.",
       "Save": "Save as template",
       "Name": "Template name",
       "Saved": "Template “{name}” saved.",
@@ -329,7 +327,16 @@
         "routes": "Roads & lettering",
         "custom": "Custom"
       },
-      "Group": "Group"
+      "Group": "Group",
+      "None": "No template (dialog)",
+      "TitleFor": "Templates: {type}",
+      "Modes": {
+        "pin": "Places",
+        "label": "Labels",
+        "area": "Areas",
+        "route": "Routes",
+        "curve": "Curved labels"
+      }
     }
   }
 }

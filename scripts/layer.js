@@ -14,7 +14,7 @@ import { saveNote } from "./notes.js";
 import { CloudFog, BRUSH_TOOLS } from "./fog.js";
 import { MarkerList } from "./list.js";
 import { currentLight, multiplyColor } from "./light.js";
-import { TemplatePanel, armedTemplate, templateMode, markerFromTemplate } from "./templates.js";
+import { TemplatePanel, armedTemplate, markerFromTemplate } from "./templates.js";
 import { CloudPeaks, addPeak, removePeak, footEdges, footAfterInsert, footAfterRemove, edgeAt, toggleFootEdge } from "./peaks.js";
 
 const BaseLayer = foundry.canvas?.layers?.InteractionLayer ?? globalThis.InteractionLayer;
@@ -29,7 +29,10 @@ const easeOutBack = p => 1 + (2.70158 * Math.pow(p - 1, 3)) + (1.70158 * Math.po
 const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
 
 /** Tools that place something by clicking on the map. */
-const CREATE_TOOLS = ["pin", "area", "peak", "label", "curve", "route", "note", "stamp", ...Object.keys(BRUSH_TOOLS)];
+const CREATE_TOOLS = ["pin", "area", "peak", "label", "curve", "route", "note", ...Object.keys(BRUSH_TOOLS)];
+
+/** Creation tools that can place markers from templates. */
+const TEMPLATE_TOOLS = ["pin", "label", "area", "route", "curve"];
 /** Tools that draw a polyline point by point. */
 const POLY_TOOLS = {
   area: { closed: true, min: 3 }, peak: { closed: true, min: 3 }, curve: { closed: false, min: 2 }, route: { closed: false, min: 2 }
@@ -77,14 +80,15 @@ export class AtlasMarkerLayer extends BaseLayer {
   #watchTool = () => {
     const key = `${this.active}|${this.currentTool}`;
     if ( key === this.#interactionKey ) return;
-    if ( !(this.currentTool in POLY_TOOLS) && (this.currentTool !== "stamp") ) this.cancelDrawing();
+    if ( !(this.currentTool in POLY_TOOLS) ) this.cancelDrawing();
     if ( !this.active || (this.currentTool !== "select") ) this.deselect();
     if ( !this.active || (this.currentTool !== "peak") ) this.deselectPeak();
     this.applyInteractivity();
     this.updateVisibility();
     this.fog?.setBrushActive(this.active && game.user.isGM && (this.currentTool in BRUSH_TOOLS), BRUSH_TOOLS[this.currentTool]);
     this.peaks?.drawOutlines(this.active && game.user.isGM && (this.currentTool === "peak"));
-    if ( this.active && game.user.isGM && (this.currentTool === "stamp") ) TemplatePanel.show();
+    // The creation tools show their templates next to the canvas
+    if ( this.active && game.user.isGM && TEMPLATE_TOOLS.includes(this.currentTool) ) TemplatePanel.show(this.currentTool);
     else TemplatePanel.hide();
   };
 
@@ -954,7 +958,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     const tool = this.currentTool;
     this.#interactionKey = `${this.active}|${tool}`;
     const creating = this.active && CREATE_TOOLS.includes(tool);
-    const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS) || (tool === "stamp"));
+    const polyline = this.active && ((tool in POLY_TOOLS) || (tool in BRUSH_TOOLS));
     for ( const pin of this.pins.children ) {
       pin.eventMode = (pin.atlasPassive || polyline) ? "none" : "static";
       pin.cursor = "pointer";
@@ -1143,14 +1147,9 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     if ( !game.user.isGM ) return;
     if ( tool in BRUSH_TOOLS ) return this.fog?.beginStroke(BRUSH_TOOLS[tool], pos);
-    // Stamp: a click places a finished marker from the armed template; lines are drawn first
-    if ( tool === "stamp" ) {
-      const tpl = armedTemplate();
-      if ( !tpl ) return ui.notifications.info(t("Template.PickFirst"));
-      const mode = templateMode(tpl);
-      if ( mode in POLY_TOOLS ) return this.#addPoint(mode, pos, tpl);
-      return saveMarker(markerFromTemplate(tpl, pos));
-    }
+    // With a template picked in the panel, a click places a finished marker (no dialog)
+    const tpl = TEMPLATE_TOOLS.includes(tool) ? armedTemplate(tool) : null;
+    if ( tpl && !(tool in POLY_TOOLS) ) return saveMarker(markerFromTemplate(tpl, pos));
     if ( (tool === "pin") || (tool === "label") ) return editMarker(createMarkerData(tool, pos), { isNew: true });
     // Peak tool: a click into a peak selects it (and drags it); a click beside a selected
     // peak only deselects it; otherwise a new outline begins
@@ -1168,7 +1167,7 @@ export class AtlasMarkerLayer extends BaseLayer {
       }
       if ( this.#selectedPeakId ) return this.deselectPeak();
     }
-    if ( tool in POLY_TOOLS ) return this.#addPoint(tool, pos);
+    if ( tool in POLY_TOOLS ) return this.#addPoint(tool, pos, tpl);
   }
 
   _onClickLeft2(event) {
@@ -1258,7 +1257,7 @@ export class AtlasMarkerLayer extends BaseLayer {
     }
     const points = pts.map(Math.round);
     this.cancelDrawing();
-    // Drawn with the stamp tool: the template gives everything else, no dialog
+    // Drawn with a template picked: the template gives everything else, no dialog
     if ( drawing.template ) return saveMarker(markerFromTemplate(drawing.template, { points }));
     if ( mode === "peak" ) {
       if ( !this.peaks?.background ) return ui.notifications.warn(t("Peak.NoBackground"));

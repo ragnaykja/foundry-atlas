@@ -2,8 +2,9 @@ import { MODULE_ID, LAYER_NAME, compat, t, setting, escapeHTML, TYPE_ICONS, crea
 
 /*
  * Marker templates: the look of a marker (symbol, shape, colors, font, category, tier, …)
- * saved under a name. With the stamp tool, every click places a finished marker from the
- * armed template - for areas, routes and curved labels the GM draws the line first.
+ * saved under a name. While a creation tool is active, the template panel lists the matching
+ * templates; with one picked, every click places a finished marker (areas, routes and curved
+ * labels are drawn first). With "no template" the tool opens the dialog as usual.
  * A library of templates comes with the module, sorted into groups (settlements first);
  * the world's own templates are stored in a world setting.
  */
@@ -79,8 +80,11 @@ const BUILTIN_TEMPLATES = [
     data: { textColor: "#3b2a1a", fontScale: 1.6, labelStyle: "plain", tier: 1, spacingScale: 3 } }
 ];
 
-/** The template armed in the panel; remembered for the session. */
-let armedId = null;
+/** Armed template per creation tool ("pin", "label", "area", "route", "curve"); null = dialog. */
+const armed = {};
+
+/** The creation tool the panel currently shows templates for. */
+let panelMode = null;
 
 /** Groups folded away in the panel; the rarely needed services start folded. */
 const collapsed = new Set(["services"]);
@@ -99,8 +103,10 @@ function ownTemplates() {
   return getTemplates().filter(tpl => !tpl.builtin);
 }
 
-export function armedTemplate() {
-  return getTemplates().find(tpl => tpl.id === armedId) ?? null;
+/** The template armed for a creation tool, or null (then the tool opens the dialog as usual). */
+export function armedTemplate(mode) {
+  const id = armed[mode];
+  return id ? (getTemplates().find(tpl => tpl.id === id) ?? null) : null;
 }
 
 /** How a template is placed: a click ("pin", "label") or a drawn line ("area", "route", "curve"). */
@@ -127,7 +133,7 @@ export async function saveTemplateFrom(marker, name, group = "custom") {
 }
 
 async function deleteTemplate(id) {
-  if ( armedId === id ) armedId = null;
+  for ( const mode of Object.keys(armed) ) if ( armed[mode] === id ) armed[mode] = null;
   await game.settings.set(MODULE_ID, "templates", ownTemplates().filter(tpl => tpl.id !== id));
   TemplatePanel.refresh();
 }
@@ -178,7 +184,7 @@ export function markerFromTemplate(tpl, where) {
 /*  Template panel                              */
 /* -------------------------------------------- */
 
-/** Small window shown while the stamp tool is active: pick the template to place. */
+/** Small window next to the creation tools: pick a template to place, or none for the dialog. */
 export class TemplatePanel extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: `${MODULE_ID}-templates`,
@@ -193,9 +199,13 @@ export class TemplatePanel extends foundry.applications.api.ApplicationV2 {
 
   static #instance;
 
-  static show() {
+  /** Show the templates for a creation tool ("pin", "label", "area", "route", "curve"). */
+  static show(mode) {
     this.#instance ??= new this();
+    const changed = mode !== panelMode;
+    panelMode = mode;
     if ( !this.#instance.rendered ) this.#instance.render(true);
+    else if ( changed ) this.#instance.render();
   }
 
   static hide() {
@@ -207,21 +217,21 @@ export class TemplatePanel extends foundry.applications.api.ApplicationV2 {
   }
 
   async _renderHTML(context, options) {
-    const templates = getTemplates();
-    if ( !templates.some(tpl => tpl.id === armedId) ) armedId = templates[0]?.id ?? null;
+    const templates = getTemplates().filter(tpl => templateMode(tpl) === panelMode);
+    const current = armed[panelMode] ?? null;
     const root = document.createElement("div");
     root.className = "atlas-templates";
     const row = tpl => {
       const icon = tpl.type === "pin" ? (tpl.data.glyph || "fa-solid fa-location-dot") : `fa-solid ${TYPE_ICONS[tpl.type]}`;
-      const kind = t(`Types.${tpl.type}`) + (tpl.curve ? " ⌒" : "");
       const remove = tpl.builtin ? ""
         : `<a class="atlas-template-remove" data-action="remove" data-id="${tpl.id}" data-tooltip="${t("Buttons.Delete")}"><i class="fa-solid fa-xmark"></i></a>`;
-      return `<li class="atlas-template ${tpl.id === armedId ? "active" : ""}" data-action="arm" data-id="${tpl.id}">
+      return `<li class="atlas-template ${tpl.id === current ? "active" : ""}" data-action="arm" data-id="${tpl.id}">
         <i class="${escapeHTML(icon)}" style="color:${escapeHTML(tpl.data.color ?? tpl.data.textColor ?? "#ffffff")}"></i>
-        <span class="atlas-template-name">${escapeHTML(tpl.name)}</span>
-        <small>${escapeHTML(kind)}</small>${remove}
+        <span class="atlas-template-name">${escapeHTML(tpl.name)}</span>${remove}
       </li>`;
     };
+    const none = `<li class="atlas-template atlas-template-none ${current ? "" : "active"}" data-action="arm" data-id="">
+        <i class="fa-solid fa-pen-to-square"></i><span class="atlas-template-name">${t("Template.None")}</span></li>`;
     const sections = TEMPLATE_GROUPS.map(group => {
       const list = templates.filter(tpl => tpl.group === group);
       if ( !list.length ) return "";
@@ -231,8 +241,16 @@ export class TemplatePanel extends foundry.applications.api.ApplicationV2 {
         <ul>${list.map(row).join("")}</ul>
       </details>`;
     }).join("");
-    root.innerHTML = `${sections}<p class="hint">${t("Template.Hint")}</p>`;
+    root.innerHTML = `<ul>${none}</ul>${sections}<p class="hint">${t("Template.Hint")}</p>`;
     return root;
+  }
+
+  _prepareContext() {
+    return {};
+  }
+
+  get title() {
+    return panelMode ? t("Template.TitleFor", { type: t(`Template.Modes.${panelMode}`) }) : t("Template.Title");
   }
 
   _replaceHTML(result, content, options) {
@@ -248,7 +266,7 @@ export class TemplatePanel extends foundry.applications.api.ApplicationV2 {
 
   static #onArm(event, target) {
     if ( event.target.closest("[data-action=remove]") ) return;
-    armedId = target.dataset.id;
+    armed[panelMode] = target.dataset.id || null;
     canvas[LAYER_NAME]?.cancelDrawing();
     TemplatePanel.refresh();
   }
