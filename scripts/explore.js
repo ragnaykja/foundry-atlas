@@ -1,13 +1,17 @@
-import { getFog, getExploreRadius } from "./common.js";
+import { MODULE_ID, t, getFog, getExploreRadius } from "./common.js";
 import { appendFogStrokes } from "./fog.js";
 
 /*
- * Exploring by moving: when a token owned by a player moves on a scene with cloud fog, the
- * clouds around its way drift away (sight range set per scene, in grid squares).
- * Only the active GM writes, so each move is saved once.
+ * Exploring by moving: when an exploring token moves on a scene with cloud fog, the clouds
+ * around its way drift away. Only the active GM writes, so each move is saved once.
+ *
+ * Which tokens explore, and how far:
+ * - a token with its own range (token settings) explores with that range, whoever owns it;
+ *   0 there means "never" (a familiar, a mount)
+ * - otherwise visible tokens of player characters explore with the scene's sight range
  */
 
-/** Last known center per token id, to reveal along the whole way, not just at the end. */
+/** Last known center per token id (all scenes), to reveal along the whole way. */
 const lastCenter = new Map();
 
 function center(doc) {
@@ -15,9 +19,20 @@ function center(doc) {
   return { x: doc.x + ((doc.width * size) / 2), y: doc.y + ((doc.height * size) / 2) };
 }
 
-/** Tokens that explore: visible ones belonging to a player character. */
-function explores(doc) {
-  return !doc.hidden && !!doc.actor?.hasPlayerOwner;
+/** The token's own range in grid squares, or null if it has none. */
+export function tokenExploreRadius(doc) {
+  const raw = doc.getFlag?.(MODULE_ID, "exploreRadius") ?? doc.flags?.[MODULE_ID]?.exploreRadius;
+  if ( (raw === undefined) || (raw === null) || (raw === "") ) return null;
+  const r = Number(raw);
+  return Number.isFinite(r) ? Math.max(0, r) : null;
+}
+
+/** How far a token uncovers on its scene (grid squares; 0 = not at all). */
+export function exploreRadiusOf(doc) {
+  const own = tokenExploreRadius(doc);
+  if ( own !== null ) return own;
+  if ( doc.hidden || !doc.actor?.hasPlayerOwner ) return 0;
+  return getExploreRadius(doc.parent);
 }
 
 function isActiveGM() {
@@ -28,20 +43,49 @@ function isActiveGM() {
 /** Reveal along a way on the token's scene (only if that scene has cloud fog). */
 function reveal(doc, from, to) {
   const scene = doc.parent;
-  const radius = getExploreRadius(scene);
-  if ( (radius <= 0) || !isActiveGM() || !explores(doc) ) return;
-  if ( !scene || !getFog(scene).enabled ) return;
+  if ( !scene || !isActiveGM() ) return;
+  const radius = exploreRadiusOf(doc);
+  if ( (radius <= 0) || !getFog(scene).enabled ) return;
   const r = Math.round(radius * (scene.grid?.size ?? 100));
   const pts = [Math.round(from.x), Math.round(from.y)];
   if ( Math.hypot(to.x - from.x, to.y - from.y) >= 1 ) pts.push(Math.round(to.x), Math.round(to.y));
   appendFogStrokes([{ id: foundry.utils.randomID(), mode: "reveal", r, pts, explore: true }], scene);
 }
 
+function remember(doc) {
+  lastCenter.set(doc.id, center(doc));
+}
+
+/** Token settings: a field for the token's own range (vision tab). */
+function addTokenField(app, html) {
+  const doc = app.document ?? app.object;
+  if ( !game.user.isGM || !doc ) return;
+  const root = html instanceof HTMLElement ? html : (html?.[0] ?? app.element);
+  if ( !root || root.querySelector?.(".atlas-explore-token") ) return;
+  const tab = root.querySelector(".tab[data-tab=vision]") ?? root.querySelector("[data-tab=vision].tab")
+    ?? root.querySelector(".tab[data-tab=character]") ?? root.querySelector("form");
+  if ( !tab ) return;
+  const own = tokenExploreRadius(doc);
+  const group = document.createElement("div");
+  group.className = "form-group atlas-explore-token";
+  group.innerHTML = `
+    <label>${t("Explore.TokenRadius")}</label>
+    <div class="form-fields">
+      <input type="number" name="flags.${MODULE_ID}.exploreRadius" min="0" max="50" step="0.5"
+             value="${own ?? ""}" placeholder="${t("Explore.TokenDefault")}">
+    </div>
+    <p class="hint">${t("Explore.TokenHint")}</p>`;
+  tab.append(group);
+  app.setPosition?.({ height: "auto" });
+}
+
 export function initExploration() {
-  // Remember where tokens stand when a scene is shown
+  // Remember where all tokens stand, on every scene
+  Hooks.once("ready", () => {
+    for ( const scene of game.scenes ) for ( const doc of scene.tokens ) remember(doc);
+  });
   Hooks.on("canvasReady", () => {
-    lastCenter.clear();
-    for ( const doc of canvas.scene?.tokens ?? [] ) lastCenter.set(doc.id, center(doc));
+    for ( const doc of canvas.scene?.tokens ?? [] ) if ( !lastCenter.has(doc.id) ) remember(doc);
   });
 
   Hooks.on("updateToken", (doc, changes) => {
@@ -54,10 +98,13 @@ export function initExploration() {
 
   // A token placed on the map uncovers its surroundings right away
   Hooks.on("createToken", doc => {
+    remember(doc);
     const at = center(doc);
-    lastCenter.set(doc.id, at);
     reveal(doc, at, at);
   });
 
   Hooks.on("deleteToken", doc => lastCenter.delete(doc.id));
+
+  // v12: renderTokenConfig (jQuery), v13: renderTokenConfig (element)
+  Hooks.on("renderTokenConfig", addTokenField);
 }

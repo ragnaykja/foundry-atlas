@@ -263,7 +263,10 @@
     },
     "Explore": {
       "Radius": "Erkunden: Sichtweite (Felder)",
-      "Hint": "Nur für diese Szene. Bewegt sich ein Token eines Spielers, ziehen die Wolken entlang seines Wegs in diesem Umkreis ab. 0 = aus."
+      "Hint": "Nur für diese Szene. Bewegt sich ein Token eines Spielers, ziehen die Wolken entlang seines Wegs in diesem Umkreis ab. 0 = aus.",
+      "TokenRadius": "Aufdeckungs-Reichweite (Felder)",
+      "TokenDefault": "Szenenwert",
+      "TokenHint": "Leer: Spieler-Tokens nutzen die Sichtweite der Szene. Ein Wert über 0: Dieser Token deckt mit dieser Reichweite den Wolkennebel auf, egal wem er gehört (z. B. ein Gruppen-Token). 0: deckt nie auf."
     }
   }
 }

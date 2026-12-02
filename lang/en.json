@@ -263,7 +263,10 @@
     },
     "Explore": {
       "Radius": "Exploring: sight range (squares)",
-      "Hint": "This scene only. When a player's token moves, the clouds drift away along its way within this radius. 0 = off."
+      "Hint": "This scene only. When a player's token moves, the clouds drift away along its way within this radius. 0 = off.",
+      "TokenRadius": "Reveal range (squares)",
+      "TokenDefault": "Scene value",
+      "TokenHint": "Empty: player tokens use the scene's sight range. Above 0: this token clears the cloud fog with this range, whoever owns it (e.g. a party token). 0: never reveals."
     }
   }
 }
