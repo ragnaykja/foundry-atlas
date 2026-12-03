@@ -3,9 +3,9 @@
 Ein Foundry-VTT-Modul für Regions- und Weltkarten. Die Spielleitung markiert Orte, Gebiete, Routen und Beschriftungen, entscheidet, was die Gruppe schon weiß, und legt eine Wolkendecke über alles, was noch unentdeckt ist. Beim Erkunden ziehen die Wolken ab, markante Gipfel ragen schon vorher aus ihnen heraus.
 
 
-<video src="https://github.com/ragnaykja/foundry-wayfinders-atlas/raw/main/docs/wolken-demo.mp4" controls muted loop playsinline width="100%"></video>
+[![Wolkennebel in Aktion – Video ansehen](docs/wolken-demo.png)](docs/wolken-demo.mp4)
 
-*Wolkennebel in Aktion: ziehende Wolken, freipusten mit dem Pinsel, Hexfelder aufdecken, GM-Sicht. ([Video direkt öffnen](docs/wolken-demo.mp4))*
+*Wolkennebel in Aktion: ziehende Wolken, freipusten mit dem Pinsel, Hexfelder aufdecken, GM-Sicht. Bild anklicken für das Video (30 s).*
 
 ## Überblick
 
